@@ -39,6 +39,7 @@
 #include <assert.h>
 #include <elf/elf_mod.h>
 #include <errno.h>
+#include <fibril.h>
 #include <getopt.h>
 #include <malloc.h>
 #include <masq.h>
@@ -194,6 +195,8 @@ static int run_prog(int argc, char **argv) {
     if (emu_stack == AS_MAP_FAILED) {
         return ENOMEM;
     }
+
+    fibril_enable_multithreaded();
 
     err = files_init();
     if (err != EOK) {
