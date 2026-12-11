@@ -30,7 +30,9 @@
  * @{
  */
 
+#include <io/console.h>
 #include <macros.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <errno.h>
@@ -39,6 +41,7 @@
 #include <vfs/vfs.h>
 
 #include "files.h"
+#include "console.h"
 #include "terminal.h"
 
 #define MAX_FILES 16
@@ -234,6 +237,12 @@ errno_t files_init(void) {
             fclose(console_in);
             return err;
         }
+    }
+
+    console_ctrl_t* console = console_init(console_in, console_out);
+    console_reader_init(console, console_out);
+    while (true) {
+
     }
 
     errno_t err = terminal_init(&terminal, console_in, console_out);
