@@ -35,8 +35,8 @@
 #include <vfs/vfs.h>
 #include <errno.h>
 
-#include "syscalls.h"
 #include "files.h"
+#include "syscalls.h"
 
 struct iovec {
 	void *iov_base;
@@ -52,11 +52,12 @@ DEFINE_LINUX_SYSCALL3(read, int, fd, char *, buf, size_t, size) {
 
 DEFINE_LINUX_SYSCALL3(readv, int, fd, const struct iovec *, iov, int, count) {
 	openedfile_t *file = openedfile_get_by_fd(fd);
+	long ret = 0;
 	if (file == NULL) {
-		return -EBADF;
+		ret = -EBADF;
+		goto finish;
 	}
 
-	int ret = 0;
 	for (int i = 0; i < count; i++) {
 		if (iov[i].iov_len == 0) {
 			continue;
@@ -66,19 +67,22 @@ DEFINE_LINUX_SYSCALL3(readv, int, fd, const struct iovec *, iov, int, count) {
 			if (ret > 0) {
 				// Managed to read at least something. We will report
 				// the error next time.
-				return ret;
+				goto finish;
 			} else {
-				return read;
+			    ret = read;
+				goto finish;
 			}
 		}
 
 		ret += read;
 		if ((size_t) read != iov[i].iov_len) {
 			// Not read the whole block, need to tell caller
-			return ret;
+			goto finish;
 		}
 	}
 
+finish:
+	LOG_SYSCALL(ret, "%d, %p, %d", fd, iov, count);
 	return ret;
 }
 
