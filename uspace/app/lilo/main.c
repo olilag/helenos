@@ -97,6 +97,8 @@ int verbose = 0;
 
 /* ------------------------- PUBLIC FUNCTION DEFINITIONS -------------------- */
 
+FILE* print_file;
+
 void print_log(const char* fmt, ...) {
     if (verbose != 1) {
         return;
@@ -105,7 +107,9 @@ void print_log(const char* fmt, ...) {
     va_list args;
     va_start(args, fmt);
 
-    vprintf(fmt, args);
+    if (print_file != NULL) {
+        vfprintf(print_file, fmt, args);
+    }
 
     va_end(args);
 }
@@ -117,13 +121,14 @@ int main(int argc, char *argv[]) {
     } else {
         int c;
 
-        while ((c = getopt(argc, argv, "+v")) != -1) {
+        while ((c = getopt(argc, argv, "+o:")) != -1) {
             switch (c) {
-            case 'v':
+            case 'o':
+                print_file = fopen(optarg, "w");
                 verbose = 1;
                 break;
             default:
-                printf("Usage: %s [-v] executable [args...]\n", argv[0]);
+                printf("Usage: %s [-o] <output file> executable [args...]\n", argv[0]);
                 return 1;
             }
         }
