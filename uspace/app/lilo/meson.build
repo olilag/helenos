@@ -30,11 +30,11 @@ includes += include_directories('include')
 deps = ['console', 'fbfont']
 src = files(
         'main.c',
-        'src/console_input.c',
+        'src/console.c',
         'src/files.c',
         'src/syscalls.c',
-        'src/terminal.c',
         'src/tests.c',
+        'src/tty.c',
         'src/syscalls/access.c',
         'src/syscalls/brk.c',
         'src/syscalls/clock.c',

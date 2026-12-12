@@ -40,9 +40,9 @@
 #include <str.h>
 #include <vfs/vfs.h>
 
-#include "files.h"
 #include "console.h"
-#include "terminal.h"
+#include "files.h"
+#include "tty.h"
 
 #define MAX_FILES 16
 
@@ -66,16 +66,8 @@ static ssize_t read_stdout(openedfile_t *file, void *buffer, size_t size) {
 }
 
 static ssize_t read_console(openedfile_t *file, void *buffer, size_t size) {
-    assert(file->type == FILE_TYPE_CONSOLE);
-
-    line_t* line = terminal_get_line(file->terminal);
-    size_t remaining = line->length - line->head;
-    size_t r_size = min(remaining, size);
-    memcpy(buffer, &line->line[line->head], r_size);
-    line->head += r_size;
-    terminal_put_line(file->terminal, line);
-
-    return r_size;
+    assert(file->type == FILE_TYPE_TTY);
+    return tty_read(file->tty, buffer, size);
 }
 
 static ssize_t write_regular_file(openedfile_t *file, void *buffer, size_t size) {
@@ -96,8 +88,8 @@ static ssize_t write_stdin(openedfile_t *file, void *buffer, size_t size) {
 }
 
 static ssize_t write_console(openedfile_t *file, void *buffer, size_t size) {
-    assert(file->type == FILE_TYPE_CONSOLE);
-    return fwrite(buffer, 1, size, file->terminal->ofile);
+    assert(file->type == FILE_TYPE_TTY);
+    return tty_write(file->tty, buffer, size);
 }
 
 int openedfile_dup2(int fd1, int fd2) {
@@ -161,7 +153,7 @@ openedfile_ops_t openedfile_ops[] = {
     },
 };
 
-static tty_t terminal;
+static tty_t tty;
 
 static bool is_service(FILE* file) {
     int fd = fileno(file);
@@ -239,13 +231,10 @@ errno_t files_init(void) {
         }
     }
 
+    tty_init(&tty, &tty_ops, NULL);
+
     console_ctrl_t* console = console_init(console_in, console_out);
-    console_reader_init(console, console_out);
-    while (true) {
-
-    }
-
-    errno_t err = terminal_init(&terminal, console_in, console_out);
+    errno_t err = console_reader_init(console, console_out, &tty);
     if (err != EOK) {
         if (!stdin_service) {
             fclose(console_in);
@@ -259,8 +248,9 @@ errno_t files_init(void) {
 
     openedfile_t _stdin = {.used = 1};
     if (stdin_service) {
-        _stdin.type = FILE_TYPE_CONSOLE;
-        _stdin.terminal = &terminal;
+        _stdin.type = FILE_TYPE_TTY;
+        _stdin.tty = &tty;
+        _stdin.tty_ofile = console_out;
     } else {
         _stdin.type = FILE_TYPE_STDIN;
         _stdin.stdio = &stdin;
@@ -268,8 +258,9 @@ errno_t files_init(void) {
 
     openedfile_t _stdout = {.used = 1};
     if (stdout_service) {
-        _stdout.type = FILE_TYPE_CONSOLE;
-        _stdout.terminal = &terminal;
+        _stdout.type = FILE_TYPE_TTY;
+        _stdout.tty = &tty;
+        _stdout.tty_ofile = console_out;
     } else {
         _stdout.type = FILE_TYPE_STDOUTS;
         _stdout.stdio = &stdout;
@@ -283,8 +274,9 @@ errno_t files_init(void) {
 
     // stderr
     files[2].used = 1;
-    files[2].type = FILE_TYPE_STDOUTS;
-    files[2].stdio = &stderr;
+    files[2].type = FILE_TYPE_TTY;
+    files[2].tty = &tty;
+    files[2].tty_ofile = stderr;
 
     return EOK;
 }

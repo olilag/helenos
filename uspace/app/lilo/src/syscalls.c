@@ -316,7 +316,7 @@ DEFINE_LINUX_SYSCALL3(lseek, int, fd, off_t, off, int, whence) {
         ret = -EBADF;
         goto finish;
     }
-    if (file->type == FILE_TYPE_CONSOLE) {
+    if (file->type == FILE_TYPE_TTY) {
         ret = -ESPIPE;
         goto finish;
     }

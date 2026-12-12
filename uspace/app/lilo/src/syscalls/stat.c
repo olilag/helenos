@@ -127,8 +127,8 @@ DEFINE_LINUX_SYSCALL2(fstat, int, fd, struct stat*, stat) {
     case FILE_TYPE_STDOUTS:
         vfs_handle = fileno(*(file->stdio));
         break;
-    case FILE_TYPE_CONSOLE:
-        vfs_handle = fileno(file->terminal->ofile);
+    case FILE_TYPE_TTY:
+        vfs_handle = fileno(file->tty_ofile);
         break;
     case FILE_TYPE_REGULAR_FILE:
         vfs_handle = file->vfs.handle;

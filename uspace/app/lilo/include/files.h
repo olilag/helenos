@@ -35,19 +35,19 @@
 
 #include <vfs/vfs.h>
 
-#include "terminal.h"
+#include "tty.h"
 
 typedef enum {
-	FILE_TYPE_STDIN = 0,
-	FILE_TYPE_STDOUTS = 1,
-	FILE_TYPE_REGULAR_FILE = 2,
-	FILE_TYPE_CONSOLE = 3,
-	FILE_TYPE_LAST,
+    FILE_TYPE_STDIN = 0,
+    FILE_TYPE_STDOUTS = 1,
+    FILE_TYPE_REGULAR_FILE = 2,
+    FILE_TYPE_TTY = 3,
+    FILE_TYPE_LAST,
 } file_type_t;
 
 typedef struct {
-	int handle;
-	aoff64_t position;
+    int handle;
+    aoff64_t position;
 } regular_openedfile_t;
 
 typedef struct openedfile openedfile_t;
@@ -58,13 +58,16 @@ typedef struct {
 } openedfile_ops_t;
 
 struct openedfile {
-	int used;
-	file_type_t type;
-	union {
-		FILE** stdio;
-		regular_openedfile_t vfs;
-		tty_t* terminal;
-	};
+    int used;
+    file_type_t type;
+    union {
+        FILE** stdio;
+        regular_openedfile_t vfs;
+        struct {
+            tty_t* tty;
+            FILE* tty_ofile;
+        };
+    };
 };
 
 errno_t files_init(void);

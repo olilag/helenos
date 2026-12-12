@@ -2,16 +2,7 @@
 
 #include "files.h"
 #include "syscalls.h"
-#include "terminal.h"
-
-#define TIOCGWINSZ 21523
-
-struct winsize {
-    unsigned short ws_row;
-    unsigned short ws_col;
-    unsigned short ws_xpixel;  /* unused */
-    unsigned short ws_ypixel;  /* unused */
-};
+#include "tty.h"
 
 DEFINE_LINUX_SYSCALL3(ioctl, int, fd, unsigned long, request, void*, data) {
     long ret;
@@ -22,24 +13,14 @@ DEFINE_LINUX_SYSCALL3(ioctl, int, fd, unsigned long, request, void*, data) {
         goto finish;
     }
 
-    if (file->type != FILE_TYPE_CONSOLE) {
+    if (file->type != FILE_TYPE_TTY) {
         ret = -ENOTTY;
         goto finish;
     }
 
-    if (request == TIOCGWINSZ) {
-        struct winsize* winsize = data;
-        terminal_get_size(file->terminal, &winsize->ws_col, &winsize->ws_row);
-        winsize->ws_xpixel = winsize->ws_col * FONT_WIDTH;
-        winsize->ws_ypixel = winsize->ws_row * FONT_WIDTH;
-        ret = EOK;
-        LOG_SYSCALL_SUCCESS(ret, "%d, TIOCGWINSZ, {ws_col=%u, ws_row=%u, ws_xpixel=%u, ws_ypixel=%u}", fd, winsize->ws_col, winsize->ws_row, winsize->ws_xpixel, winsize->ws_ypixel);
-        goto finish;
-    }
-
-    ret = -EINVAL;
+    ret = tty_ioctl(file->tty, request, data);
 
 finish:
-    LOG_SYSCALL_ERROR(ret, "%d, %lX", fd, request);
+    LOG_SYSCALL(ret, "%d, %lX", fd, request);
     return ret;
 }
