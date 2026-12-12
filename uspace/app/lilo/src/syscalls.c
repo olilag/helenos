@@ -671,3 +671,11 @@ DEFINE_LINUX_SYSCALL2(symlink, const char*, target, const char*, linkpath) {
     LOG_SYSCALL(ret, "%s, %s", target, linkpath);
     return ret;
 }
+
+DEFINE_LINUX_SYSCALL2(nanosleep, const struct timespec*, duration, struct timespec*, rem) {
+    long ret;
+    usec_t d = SEC2USEC(duration->tv_sec) + NSEC2USEC(duration->tv_nsec);
+    fibril_usleep(d);
+    ret = EOK;
+    return ret;
+}
