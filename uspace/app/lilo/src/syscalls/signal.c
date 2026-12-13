@@ -1,4 +1,5 @@
 #include <stddef.h>
+#include <task.h>
 
 #include "asm/signal.h"
 #include "signal.h"
@@ -23,5 +24,19 @@ DEFINE_LINUX_SYSCALL4(rt_sigprocmask, int, how, const sigset_t*, set, sigset_t*,
         ret = sigprocmask(how, set, oldset);
     }
     LOG_SYSCALL(ret, "%d, %p, %p, %lu", how, set, oldset, sigsetsize);
+    return ret;
+}
+
+DEFINE_LINUX_SYSCALL2(kill, long, pid, int, sig) {
+    long ret;
+    if ((unsigned long)pid != task_get_id()) {
+        ret = -EPERM;
+        goto finish;
+    }
+
+    ret = raise_signal(sig);
+
+finish:
+    LOG_SYSCALL(ret, "%ld, %d", pid, sig);
     return ret;
 }

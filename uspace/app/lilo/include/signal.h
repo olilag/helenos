@@ -11,7 +11,7 @@ long sigaction(int sig, const struct sigaction* act, struct sigaction* oldact);
 long sigprocmask(int how, const sigset_t* set, sigset_t* oldset);
 void sigreturn(masq_t *ctx);
 
-void raise_signal(int sig);
+long raise_signal(int sig);
 
 void check_signal(masq_t* context);
 bool signal_interrupts(void);

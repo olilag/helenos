@@ -538,12 +538,6 @@ DEFINE_LINUX_SYSCALL3(socket, int, domain, int, type, int, protocol) {
     return ret;
 }
 
-DEFINE_LINUX_SYSCALL2(kill, long, pid, int, sig) {
-    long ret = -EPERM;
-    LOG_SYSCALL(ret, "%ld, %d", pid, sig);
-    return ret;
-}
-
 DEFINE_LINUX_SYSCALL1(umask, int, mask) {
     long ret = 0777;
     LOG_SYSCALL(ret, "%d", mask);

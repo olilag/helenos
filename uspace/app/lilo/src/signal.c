@@ -150,15 +150,17 @@ long sigprocmask(int how, const sigset_t* set, sigset_t* oldset) {
     return 0;
 }
 
-void raise_signal(int sig) {
+long raise_signal(int sig) {
     if (!sig_in_range(sig)) {
-        return;
+        return -EINVAL;
     }
 
     fibril_mutex_lock(&signal_lock);
     atomic_fetch_or(&pending, UINT64_C(1) << (sig - 1));
     fibril_condvar_broadcast(&signal_cv);
     fibril_mutex_unlock(&signal_lock);
+
+    return 0;
 }
 
 #define FOR_REGS(X) X(r8) X(r9) X(r10) X(r11) X(r12) X(r13) X(r14) X(r15) \
