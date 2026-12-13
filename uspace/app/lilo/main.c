@@ -82,7 +82,7 @@ extern void run_tests(void);
 /* ------------------------- LOCAL FUNCTION DECLARATIONS -------------------- */
 
 static int run_prog(int argc, char **argv);
-static void *auxv_create(void *auxv, int argc, char **argv_p);
+static void *auxv_create(void *auxv, int argc, char **argv_p, char **envp_p);
 
 /* ------------------------- OBJECT DEFINITIONS ----------------------------- */
 
@@ -93,7 +93,10 @@ const syscall_handler handlers[334] = {
 #include "syscalls.in"
 };
 
-long random = (long) 0xdeadbeefcafefeed;
+static uint8_t random[16] = {
+    0xde, 0xad, 0xbe, 0xef, 0xca, 0xfe, 0xfe, 0xed,
+    0xde, 0xad, 0xbe, 0xef, 0xca, 0xfe, 0xfe, 0xed,
+};
 
 int verbose = 0;
 
@@ -146,9 +149,20 @@ int main(int argc, char *argv[]) {
     return 0;
 }
 
-static void *auxv_create(void *auxv_p, int argc, char *argv_p[]) {
-    auxv_t *auxv = auxv_p;
+static void *auxv_create(void *auxv_p, int argc, char *argv_p[], char *envp_p[]) {
+    int envc = 0;
+    while (envp_p[envc] != NULL) {
+        envc++;
+    }
 
+    /* argc, argv[], NULL, envp[], NULL = argc + envc + 3 words.
+     * Pad so the final stack pointer is 16-byte aligned. */
+    uintptr_t top = (uintptr_t) auxv_p & ~(uintptr_t) 15;
+    if ((argc + envc + 3) % 2 != 0) {
+        top -= 8;
+    }
+
+    auxv_t *auxv = (auxv_t *) top;
     auxv[-1].a_type = AT_NULL;
     auxv[-2] = (auxv_t){.a_type = AT_RANDOM, .a_un.a_ptr = &random};
     auxv[-3] = (auxv_t){.a_type = AT_EGID, .a_un.a_val = 0};
@@ -156,18 +170,20 @@ static void *auxv_create(void *auxv_p, int argc, char *argv_p[]) {
     auxv[-5] = (auxv_t){.a_type = AT_EUID, .a_un.a_val = 0};
     auxv[-6] = (auxv_t){.a_type = AT_UID, .a_un.a_val = 0};
 
-    const char **envp = (const char **)&auxv[-6];
-    envp[-1] = NULL;
+    uintptr_t *sp = (uintptr_t *) &auxv[-6];
 
-    const char **argv = &envp[-1];
-    argv[-1] = NULL;
-
-    for (int i = 0; i < argc; ++i) {
-        argv[-2 - i] = argv_p[argc - 1 - i];
+    *--sp = 0;                          /* end of envp */
+    for (int i = envc - 1; i >= 0; i--) {
+        *--sp = (uintptr_t) envp_p[i];
     }
-    argv[-argc - 2] = (char *)(uintptr_t)argc;
 
-    return &argv[-argc - 2];
+    *--sp = 0;                          /* end of argv */
+    for (int i = argc - 1; i >= 0; i--) {
+        *--sp = (uintptr_t) argv_p[i];
+    }
+
+    *--sp = argc;
+    return sp;
 }
 
 /**
@@ -211,13 +227,18 @@ static int run_prog(int argc, char **argv) {
         return err;
     }
 
+    static char env_term[] = "TERM=vt100";
+    static char env_home[] = "HOME=/";
+    static char env_terminfo[] = "TERMINFO=/lib/terminfo";
+    static char *guest_env[] = { env_term, env_home, env_terminfo, NULL };
+
     masq_t context = {
         .fsbase = (uint64_t) memalign(PAGE_SIZE, PAGE_SIZE),
         .rcx = (uint64_t) finfo.entry,
         // Create the AUXV (https://www.elttam.com/blog/playing-with-canaries/)
         // http://articles.manugarg.com/aboutelfauxiliaryvectors
         // https://refspecs.linuxfoundation.org/LSB_1.3.0/IA64/spec/auxiliaryvector.html
-        .rsp = (uint64_t) auxv_create(&emu_stack[STACK_SIZE], argc, argv)
+        .rsp = (uint64_t) auxv_create(&emu_stack[STACK_SIZE], argc, argv, guest_env)
     };
 
     bool forked = false;
