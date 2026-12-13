@@ -438,6 +438,11 @@ long tty_ioctl(tty_t* tty, unsigned long request, void* argp) {
         tty_set_winsize(tty, argp);
         ret = EOK;
         break;
+    case TCXONC: {
+        int action = (int) (uintptr_t) argp;
+        ret = (action >= TCOOFF && action <= TCION) ? EOK : -EINVAL;
+        break;
+    }
     default:
         ret = -ENOTTY;
         break;
