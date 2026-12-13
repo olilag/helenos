@@ -227,7 +227,7 @@ static int run_prog(int argc, char **argv) {
         return err;
     }
 
-    static char env_term[] = "TERM=vt100";
+    static char env_term[] = "TERM=dumb";
     static char env_home[] = "HOME=/";
     static char env_terminfo[] = "TERMINFO=/lib/terminfo";
     static char *guest_env[] = { env_term, env_home, env_terminfo, NULL };

@@ -1,5 +1,6 @@
 #include <fibril.h>
 #include <io/console.h>
+#include <mem.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -235,9 +236,11 @@ errno_t console_reader_init(console_ctrl_t* console, FILE* ofile, tty_t* tty) {
     return EOK;
 }
 
+static void term_byte(console_ctrl_t* con, FILE* ofile, unsigned char c);
+
 static void tty_output(void* arg, const char* chars, size_t size) {
     for (size_t i = 0; i < size; i++) {
-        fputc(chars[i], m_ofile);
+        term_byte(m_console, m_ofile, chars[i]);
     }
 }
 
@@ -259,3 +262,18 @@ tty_ops_t tty_ops = {
     .signal = tty_signal,
     .interrupted = tty_interrupted,
 };
+
+static void term_byte(console_ctrl_t* con, FILE* ofile, unsigned char c) {
+    if (c == '\r' || c == '\b') {
+        sysarg_t x, y;
+        console_flush(con);
+        console_get_pos(con, &x, &y);
+        if (c == '\r') {
+            console_set_pos(con, 0, y);
+        } else if (x > 0) {
+            console_set_pos(con, x - 1, y);
+        }
+    } else if ((c >= 0x20 && c != 0x7F) || c == '\n' || c == '\t') {
+        fputc(c, ofile);
+    }
+}
