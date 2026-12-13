@@ -1,0 +1,16 @@
+#ifndef LILO_SIGNAL_H
+#define LILO_SIGNAL_H
+
+#include <abi/arch/masq.h>
+
+#include "asm/signal.h"
+
+long sigaction(int sig, const struct sigaction* act, struct sigaction* oldact);
+long sigprocmask(int how, const sigset_t* set, sigset_t* oldset);
+void sigreturn(masq_t *ctx);
+
+void raise_signal(int sig);
+
+void check_signal(masq_t* context);
+
+#endif

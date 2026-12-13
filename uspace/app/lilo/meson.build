@@ -32,6 +32,7 @@ src = files(
         'main.c',
         'src/console.c',
         'src/files.c',
+        'src/signal.c',
         'src/syscalls.c',
         'src/tests.c',
         'src/tty.c',
@@ -44,6 +45,7 @@ src = files(
         'src/syscalls/open.c',
         'src/syscalls/random.c',
         'src/syscalls/read.c',
+        'src/syscalls/signal.c',
         'src/syscalls/stat.c',
         'src/syscalls/times.c',
         'src/syscalls/write.c')

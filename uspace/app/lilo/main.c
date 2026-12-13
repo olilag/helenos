@@ -52,6 +52,7 @@
 
 #include "files.h"
 #include "linux/auxvec.h"
+#include "signal.h"
 #include "syscalls.h"
 #include "x86_64-linux-generic/asm/unistd_64.h"
 
@@ -233,6 +234,8 @@ static int run_prog(int argc, char **argv) {
             forked = true;
             // For now return 0. The child should run first
             context.rax = 0;
+        } else if (id == __NR_rt_sigreturn) {
+            sigreturn(&context);
         } else if (handlers[id] == NULL) {
             printf("Unhandled syscall: %ld\n", id);
             break;
@@ -247,6 +250,7 @@ static int run_prog(int argc, char **argv) {
                 context = backup_context;
             }
         }
+        check_signal(&context);
     }
 
     return INT32_MAX;
