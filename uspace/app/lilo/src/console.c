@@ -202,7 +202,7 @@ static errno_t console_reader(void* arg) {
         case CEV_KEY:
             handle_key(tty, &cev.ev.key);
             break;
-        case CEV_POS:
+        case CEV_RESIZE:
             handle_resize(tty);
             break;
         default:
@@ -245,8 +245,13 @@ static void tty_signal(void* arg, int sig) {
     raise_signal(sig);
 }
 
+static bool tty_interrupted(void* arg) {
+    return signal_interrupts();
+}
+
 tty_ops_t tty_ops = {
     .output = tty_output,
     .flush = tty_flush,
     .signal = tty_signal,
+    .interrupted = tty_interrupted,
 };

@@ -2,6 +2,7 @@
 #define LILO_SIGNAL_H
 
 #include <abi/arch/masq.h>
+#include <stdbool.h>
 
 #include "asm/signal.h"
 
@@ -12,5 +13,6 @@ void sigreturn(masq_t *ctx);
 void raise_signal(int sig);
 
 void check_signal(masq_t* context);
+bool signal_interrupts(void);
 
 #endif

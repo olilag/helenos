@@ -2,6 +2,7 @@
 #include <fibril_synch.h>
 #include <mem.h>
 #include <stdatomic.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <task.h>
@@ -237,4 +238,24 @@ void sigreturn(masq_t* ctx) {
     #define RESTORE(r) ctx->r = sc->r;
     FOR_REGS(RESTORE)
     ctx->rcx = sc->rip;                         /* overrides restored rcx */
+}
+
+bool signal_interrupts(void) {
+    bool result = false;
+
+    fibril_mutex_lock(&signal_lock);
+    uint64_t ready = atomic_load(&pending) & ~signal_mask;
+    for (; ready != 0; ready &= ready - 1) {
+        int sig = __builtin_ctzll(ready) + 1;
+        void (*h)(int) = signal_actions[sig - 1].sa_handler;
+        bool ignored = h == SIG_IGN || (h == SIG_DFL &&
+            (sig == SIGCHLD || sig == SIGURG || sig == SIGWINCH || sig == SIGCONT ||
+             sig == SIGSTOP || sig == SIGTSTP || sig == SIGTTIN || sig == SIGTTOU));
+        if (!ignored) {
+            result = true;
+            break;
+        }
+    }
+    fibril_mutex_unlock(&signal_lock);
+    return result;
 }

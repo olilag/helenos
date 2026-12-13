@@ -172,6 +172,7 @@ static void input_byte(tty_t* tty, uint8_t c) {
             echo_byte(tty, c);
             if (tty->ops->signal != NULL) {
                 tty->ops->signal(tty->arg, sig);
+                fibril_condvar_broadcast(&tty->readable);
             }
             return;
         }
@@ -287,16 +288,32 @@ void tty_receive(tty_t* tty, const char* buf, size_t size) {
     fibril_mutex_unlock(&tty->lock);
 }
 
+static bool tty_readable(tty_t* tty) {
+    return (tty->termios.c_lflag & ICANON) ? tty->lines_count > 0 : tty->ready_count > 0;
+}
+
+static long tty_wait_input(tty_t* tty) {
+    while (!tty_readable(tty)) {
+        if (tty->ops->interrupted != NULL && tty->ops->interrupted(tty->arg)) {
+            return -EINTR;
+        }
+        fibril_condvar_wait(&tty->readable, &tty->lock);
+    }
+    return 0;
+}
+
 ssize_t tty_read(tty_t* tty, void* buf, size_t size) {
     size_t n;
 
     fibril_mutex_lock(&tty->lock);
 
-    if (tty->termios.c_lflag & ICANON) {
-        while (tty->lines_count == 0) {
-            fibril_condvar_wait(&tty->readable, &tty->lock);
-        }
+    long err = tty_wait_input(tty);
+    if (err != 0) {
+        fibril_mutex_unlock(&tty->lock);
+        return err;
+    }
 
+    if (tty->termios.c_lflag & ICANON) {
         size_t *len = &tty->line_lens[tty->lines_head];
         n = min(*len, size);
         ready_pop(tty, buf, n);
@@ -309,10 +326,6 @@ ssize_t tty_read(tty_t* tty, void* buf, size_t size) {
             *len -= n;
         }
     } else {
-        while (tty->ready_count == 0) {
-            fibril_condvar_wait(&tty->readable, &tty->lock);
-        }
-
         n = min(tty->ready_count, size);
         ready_pop(tty, buf, n);
     }
@@ -365,15 +378,13 @@ static void tty_set_termios(tty_t* tty, const struct termios* t, bool flush) {
     fibril_mutex_unlock(&tty->lock);
 }
 
-static void tty_get_winsize(tty_t* tty, struct winsize* ws)
-{
+static void tty_get_winsize(tty_t* tty, struct winsize* ws) {
 	fibril_mutex_lock(&tty->lock);
 	*ws = tty->winsize;
 	fibril_mutex_unlock(&tty->lock);
 }
 
-static void tty_set_winsize(tty_t* tty, const struct winsize* ws)
-{
+static void tty_set_winsize(tty_t* tty, const struct winsize* ws) {
 	fibril_mutex_lock(&tty->lock);
 
 	bool changed = tty->winsize.ws_row != ws->ws_row ||
@@ -385,6 +396,7 @@ static void tty_set_winsize(tty_t* tty, const struct winsize* ws)
 
 	if (changed && tty->ops->signal != NULL) {
 		tty->ops->signal(tty->arg, SIGWINCH);
+		fibril_condvar_broadcast(&tty->readable);
 	}
 
 	fibril_mutex_unlock(&tty->lock);
@@ -432,4 +444,10 @@ long tty_ioctl(tty_t* tty, unsigned long request, void* argp) {
     }
 
     return ret;
+}
+
+void tty_interrupt(tty_t* tty) {
+    fibril_mutex_lock(&tty->lock);
+    fibril_condvar_broadcast(&tty->readable);
+    fibril_mutex_unlock(&tty->lock);
 }

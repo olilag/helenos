@@ -17,6 +17,8 @@ typedef struct {
     void (*signal)(void* arg, int sig);
     /* Flush output. May be NULL. */
     void (*flush)(void* arg);
+    /* Should a blocked call return EINTR? */
+    bool (*interrupted)(void* arg);
 } tty_ops_t;
 
 #define TTY_LINE_MAX  4096
@@ -28,8 +30,8 @@ typedef struct {
     fibril_condvar_t readable;
     struct termios termios;
     struct winsize winsize;
-    const tty_ops_t *ops;
-    void *arg;
+    const tty_ops_t* ops;
+    void* arg;
 
     /* Line being edited (canonical mode). */
     char line[TTY_LINE_MAX];
@@ -49,9 +51,9 @@ typedef struct {
 void tty_init(tty_t* tty, const tty_ops_t* ops, void* arg);
 void tty_receive(tty_t* tty, const char* buf, size_t size);
 void tty_set_size(tty_t* tty, unsigned short cols, unsigned short rows);
+void tty_interrupt(tty_t* tty);
 
 ssize_t tty_read(tty_t* tty, void* buf, size_t size);
 ssize_t tty_write(tty_t* tty, const void* buf, size_t size);
 long tty_ioctl(tty_t* tty, unsigned long request, void* argp);
-
 #endif
