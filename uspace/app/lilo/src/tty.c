@@ -451,3 +451,17 @@ void tty_interrupt(tty_t* tty) {
     fibril_condvar_broadcast(&tty->readable);
     fibril_mutex_unlock(&tty->lock);
 }
+
+long tty_wait_readable(tty_t* tty) {
+    fibril_mutex_lock(&tty->lock);
+    long ret = tty_wait_input(tty);
+    fibril_mutex_unlock(&tty->lock);
+    return ret;
+}
+
+bool tty_poll_readable(tty_t* tty) {
+    fibril_mutex_lock(&tty->lock);
+    bool ready = tty_readable(tty);
+    fibril_mutex_unlock(&tty->lock);
+    return ready;
+}

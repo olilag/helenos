@@ -72,3 +72,4 @@ __syscall_entry(select)
 
 // syscall 6
 __syscall_entry(mmap)
+__syscall_entry(pselect6)

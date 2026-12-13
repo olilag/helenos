@@ -28,6 +28,9 @@ static FIBRIL_CONDVAR_INITIALIZE(signal_cv);
 static sigset_t signal_mask = 0;
 static atomic_uint_fast64_t pending = 0;
 
+static sigset_t saved_mask;
+static bool restore_saved_mask = false;
+
 #define DEFAULT_HANDLER { .sa_handler = SIG_DFL, .sa_mask = 0, .sa_flags = 0, .sa_restorer = NULL, }
 
 static emu_sigaction_t signal_actions[64] = {
@@ -201,7 +204,8 @@ static bool deliver_signal(masq_t* ctx, int sig) {
     f->uc.uc_mcontext.rip = ctx->rcx;
     f->uc.uc_mcontext.eflags = ctx->r11;
     f->uc.uc_mcontext.fpstate = 0;
-    f->uc.uc_sigmask = signal_mask;
+    f->uc.uc_sigmask = restore_saved_mask ? saved_mask : signal_mask;
+    restore_saved_mask = false;
 
     signal_mask |= sa.sa_mask;
     if (!(sa.sa_flags & SA_NODEFER)) {
@@ -229,6 +233,8 @@ void check_signal(masq_t* context) {
             break;
         }
     }
+
+    signal_restore_mask();
 }
 
 void sigreturn(masq_t* ctx) {
@@ -294,4 +300,19 @@ long signal_sleep(const struct timespec* deadline) {
 
     fibril_mutex_unlock(&signal_lock);
     return ret;
+}
+
+void signal_set_temp_mask(sigset_t mask) {
+    fibril_mutex_lock(&signal_lock);
+    saved_mask = signal_mask;
+    restore_saved_mask = true;
+    signal_mask = mask & ~UNBLOCKABLE;
+    fibril_mutex_unlock(&signal_lock);
+}
+
+void signal_restore_mask(void) {
+    if (restore_saved_mask) {
+        signal_mask = saved_mask;
+        restore_saved_mask = false;
+    }
 }

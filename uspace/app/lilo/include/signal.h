@@ -16,5 +16,7 @@ void raise_signal(int sig);
 void check_signal(masq_t* context);
 bool signal_interrupts(void);
 long signal_sleep(const struct timespec* deadline);
+void signal_set_temp_mask(sigset_t mask);
+void signal_restore_mask(void);
 
 #endif
