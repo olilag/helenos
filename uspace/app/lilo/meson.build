@@ -31,6 +31,7 @@ deps = ['console', 'fbfont']
 src = files(
         'main.c',
         'src/console.c',
+        'src/exit.c',
         'src/files.c',
         'src/signal.c',
         'src/syscalls.c',

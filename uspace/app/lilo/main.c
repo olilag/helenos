@@ -50,6 +50,7 @@
 #include <str.h>
 #include <str_error.h>
 
+#include "exit.h"
 #include "files.h"
 #include "linux/auxvec.h"
 #include "signal.h"
@@ -221,14 +222,15 @@ static int run_prog(int argc, char **argv) {
 
     bool forked = false;
     masq_t backup_context;
-    while (true) {
+
+    int rc;
+    while ((rc = emu_rc()) == -1) {
         masq(&context);
         const long id = context.rax;
         if (id == __NR_exit || id == __NR_exit_group) {
-            print_log("exit(%ld)\n", context.rdi);
-            files_done();
-            as_area_destroy(emu_stack);
-            return context.rdi;
+            rc = context.rdi;
+            emu_exit(rc);
+            break;
         } else if (id == __NR_vfork) {
             backup_context = context;
             forked = true;
@@ -237,7 +239,9 @@ static int run_prog(int argc, char **argv) {
         } else if (id == __NR_rt_sigreturn) {
             sigreturn(&context);
         } else if (handlers[id] == NULL) {
-            printf("Unhandled syscall: %ld\n", id);
+            rc = 0;
+            emu_exit(rc);
+            fprintf(stderr, "Unhandled syscall: %ld\n", id);
             break;
         } else {
             assert(!forked || id == __NR_execve);
@@ -252,6 +256,10 @@ static int run_prog(int argc, char **argv) {
         }
         check_signal(&context);
     }
+
+    fprintf(stderr, "exit(%d)\n", rc);
+    files_done();
+    as_area_destroy(emu_stack);
 
     return INT32_MAX;
 }

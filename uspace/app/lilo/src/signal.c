@@ -12,6 +12,7 @@
 #include "asm/signal.h"
 #include "asm/sigcontext.h"
 #include "asm/ucontext.h"
+#include "exit.h"
 #include "signal.h"
 
 typedef struct {
@@ -61,7 +62,7 @@ static void default_sa_handler(int sig) {
         /* ignored */
         break;
     default:
-        exit(128 + sig);
+        emu_exit(128 + sig);
     }
 }
 

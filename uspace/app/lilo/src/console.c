@@ -6,6 +6,7 @@
 #include <str.h>
 
 #include "console.h"
+#include "exit.h"
 #include "signal.h"
 #include "tty.h"
 
@@ -191,7 +192,8 @@ static void handle_resize(tty_t* tty) {
 static errno_t console_reader(void* arg) {
     tty_t* tty = arg;
 
-    while (true) {
+    int rc;
+    while ((rc = emu_rc()) == -1) {
         cons_event_t cev;
 
         if (console_get_event(m_console, &cev) != EOK) {
@@ -209,6 +211,8 @@ static errno_t console_reader(void* arg) {
             continue;
         }
     }
+
+    console_done(m_console);
 
     return EOK;
 }
