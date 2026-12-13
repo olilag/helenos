@@ -10,20 +10,13 @@
 
 #define TTY_VDISABLE 0
 
-typedef enum {
-	TTY_SIGINT,
-	TTY_SIGQUIT,
-	TTY_SIGTSTP,
-	TTY_SIGWINCH,
-} tty_signal_t;
-
 typedef struct {
-	/* Send bytes to the display. Called with the tty lock held. */
-	void (*output)(void* arg, const char* buf, size_t size);
-	/* Deliver a signal to the foreground job. May be NULL. */
-	void (*signal)(void* arg, tty_signal_t sig);
-	/* Flush output. May be NULL. */
-	void (*flush)(void* arg);
+    /* Send bytes to the display. Called with the tty lock held. */
+    void (*output)(void* arg, const char* buf, size_t size);
+    /* Deliver a signal to the foreground job. May be NULL. */
+    void (*signal)(void* arg, int sig);
+    /* Flush output. May be NULL. */
+    void (*flush)(void* arg);
 } tty_ops_t;
 
 #define TTY_LINE_MAX  4096
@@ -31,26 +24,26 @@ typedef struct {
 #define TTY_LINES_MAX 64
 
 typedef struct {
-	fibril_mutex_t lock;
-	fibril_condvar_t readable;
-	struct termios termios;
-	struct winsize winsize;
-	const tty_ops_t *ops;
-	void *arg;
+    fibril_mutex_t lock;
+    fibril_condvar_t readable;
+    struct termios termios;
+    struct winsize winsize;
+    const tty_ops_t *ops;
+    void *arg;
 
-	/* Line being edited (canonical mode). */
-	char line[TTY_LINE_MAX];
-	size_t line_len;
+    /* Line being edited (canonical mode). */
+    char line[TTY_LINE_MAX];
+    size_t line_len;
 
-	/* Bytes available to read(). */
-	char ready[TTY_READY_MAX];
-	size_t ready_head;
-	size_t ready_count;
+    /* Bytes available to read(). */
+    char ready[TTY_READY_MAX];
+    size_t ready_head;
+    size_t ready_count;
 
-	/* Lengths of committed lines in ready (canonical mode). */
-	size_t line_lens[TTY_LINES_MAX];
-	size_t lines_head;
-	size_t lines_count;
+    /* Lengths of committed lines in ready (canonical mode). */
+    size_t line_lens[TTY_LINES_MAX];
+    size_t lines_head;
+    size_t lines_count;
 } tty_t;
 
 void tty_init(tty_t* tty, const tty_ops_t* ops, void* arg);

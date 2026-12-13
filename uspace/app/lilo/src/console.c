@@ -6,6 +6,7 @@
 #include <str.h>
 
 #include "console.h"
+#include "signal.h"
 #include "tty.h"
 
 static console_ctrl_t* m_console;
@@ -240,7 +241,12 @@ static void tty_flush(void* arg) {
     console_flush(m_console);
 }
 
+static void tty_signal(void* arg, int sig) {
+    raise_signal(sig);
+}
+
 tty_ops_t tty_ops = {
     .output = tty_output,
     .flush = tty_flush,
+    .signal = tty_signal,
 };

@@ -3,6 +3,7 @@
 #include <macros.h>
 #include <stdbool.h>
 
+#include "asm/signal.h"
 #include "consts.h"
 #include "tty.h"
 
@@ -153,15 +154,15 @@ static void input_byte(tty_t* tty, uint8_t c) {
 
     /* Signal characters */
     if (lf & ISIG) {
-        tty_signal_t sig;
+        int sig;
         bool hit = true;
 
         if (is_cc(tty, VINTR, c)) {
-            sig = TTY_SIGINT;
+            sig = SIGINT;
         } else if (is_cc(tty, VQUIT, c)) {
-            sig = TTY_SIGQUIT;
+            sig = SIGQUIT;
         } else if (is_cc(tty, VSUSP, c)) {
-            sig = TTY_SIGTSTP;
+            sig = SIGTSTP;
         } else {
             hit = false;
         }
@@ -265,10 +266,10 @@ void tty_init(tty_t* tty, const tty_ops_t* ops, void* arg) {
     t->c_cc[VMIN] = 1;
     t->c_cc[VTIME] = 0;
 
-    tty->winsize.ws_row = 24;
 	tty->winsize.ws_col = 80;
-	tty->winsize.ws_xpixel = 24 * FONT_WIDTH;
-	tty->winsize.ws_ypixel = 80 * FONT_WIDTH;
+    tty->winsize.ws_row = 24;
+	tty->winsize.ws_xpixel = 80 * FONT_WIDTH;
+	tty->winsize.ws_ypixel = 24 * FONT_WIDTH;
 }
 
 static void out_flush(tty_t* tty) {
@@ -383,7 +384,7 @@ static void tty_set_winsize(tty_t* tty, const struct winsize* ws)
 	tty->winsize = *ws;
 
 	if (changed && tty->ops->signal != NULL) {
-		tty->ops->signal(tty->arg, TTY_SIGWINCH);
+		tty->ops->signal(tty->arg, SIGWINCH);
 	}
 
 	fibril_mutex_unlock(&tty->lock);
