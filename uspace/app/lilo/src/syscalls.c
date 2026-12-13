@@ -51,10 +51,10 @@
 #include <vfs/vfs.h>
 #include <task.h>
 
-#include "syscalls.h"
 #include "files.h"
+#include "signal.h"
+#include "syscalls.h"
 
-#include "linux/fs.h"
 #include "x86_64-linux-generic/asm/prctl.h"
 
 /* ------------------------- MACROS ----------------------------------------- */
@@ -607,9 +607,27 @@ DEFINE_LINUX_SYSCALL5(select, int, nfds, void*, readfs, void*, writefds, void*, 
         goto finish;
     }
 
-    usec_t duration = SEC2USEC(timeout->tv_sec) + timeout->tv_usec;
-    fibril_usleep(duration);
-    ret = EOK;
+    if (timeout == NULL) {
+        ret = signal_sleep(NULL);
+        goto finish;
+    }
+
+    struct timespec end;
+    getuptime(&end);
+    end.tv_sec += timeout->tv_sec;
+    ts_add_diff(&end, timeout->tv_usec * 1000);
+
+    ret = signal_sleep(&end);
+
+    /* Linux writes the remaining time back */
+    struct timespec now;
+    getuptime(&now);
+    nsec_t left = ts_sub_diff(&end, &now);
+    if (left < 0) {
+        left = 0;
+    }
+    timeout->tv_sec = left / 1000000000L;
+    timeout->tv_usec = (left % 1000000000L) / 1000;
 
 finish:
     LOG_SYSCALL(ret, "%d, %p, %p, %p, %p", nfds, readfs, writefds, exceptfds, timeout);
@@ -655,10 +673,31 @@ DEFINE_LINUX_SYSCALL2(symlink, const char*, target, const char*, linkpath) {
     return ret;
 }
 
-DEFINE_LINUX_SYSCALL2(nanosleep, const struct timespec*, duration, struct timespec*, rem) {
+DEFINE_LINUX_SYSCALL2(nanosleep, const struct timespec*, req, struct timespec*, rem) {
     long ret;
-    usec_t d = SEC2USEC(duration->tv_sec) + NSEC2USEC(duration->tv_nsec);
-    fibril_usleep(d);
-    ret = EOK;
+    if (req->tv_sec < 0 || req->tv_nsec < 0 || req->tv_nsec >= 1000000000L) {
+        ret = -EINVAL;
+        goto finish;
+    }
+
+    struct timespec end;
+    getuptime(&end);
+    end.tv_sec += req->tv_sec;
+    ts_add_diff(&end, req->tv_nsec);
+
+    ret = signal_sleep(&end);
+    if (ret == -EINTR && rem != NULL) {
+        struct timespec now;
+        getuptime(&now);
+        nsec_t left = ts_sub_diff(&end, &now);
+        if (left < 0) {
+            left = 0;
+        }
+        rem->tv_sec = left / 1000000000L;
+        rem->tv_nsec = left % 1000000000L;
+    }
+
+finish:
+    LOG_SYSCALL(ret, "%p, %p", req, rem);
     return ret;
 }

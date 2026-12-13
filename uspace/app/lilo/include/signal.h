@@ -3,6 +3,7 @@
 
 #include <abi/arch/masq.h>
 #include <stdbool.h>
+#include <time.h>
 
 #include "asm/signal.h"
 
@@ -14,5 +15,6 @@ void raise_signal(int sig);
 
 void check_signal(masq_t* context);
 bool signal_interrupts(void);
+long signal_sleep(const struct timespec* deadline);
 
 #endif

@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <task.h>
+#include <time.h>
 
 #include "asm/siginfo.h"
 #include "asm/signal.h"
@@ -21,11 +22,10 @@ typedef struct {
 } emu_sigaction_t;
 
 static FIBRIL_MUTEX_INITIALIZE(signal_lock);
+static FIBRIL_CONDVAR_INITIALIZE(signal_cv);
+
 static sigset_t signal_mask = 0;
-
 static atomic_uint_fast64_t pending = 0;
-
-static void default_sa_handler(int sig);
 
 #define DEFAULT_HANDLER { .sa_handler = SIG_DFL, .sa_mask = 0, .sa_flags = 0, .sa_restorer = NULL, }
 
@@ -153,6 +153,7 @@ void raise_signal(int sig) {
 
     fibril_mutex_lock(&signal_lock);
     atomic_fetch_or(&pending, UINT64_C(1) << (sig - 1));
+    fibril_condvar_broadcast(&signal_cv);
     fibril_mutex_unlock(&signal_lock);
 }
 
@@ -240,10 +241,9 @@ void sigreturn(masq_t* ctx) {
     ctx->rcx = sc->rip;                         /* overrides restored rcx */
 }
 
-bool signal_interrupts(void) {
+static bool signal_interrupts_locked(void) {
     bool result = false;
 
-    fibril_mutex_lock(&signal_lock);
     uint64_t ready = atomic_load(&pending) & ~signal_mask;
     for (; ready != 0; ready &= ready - 1) {
         int sig = __builtin_ctzll(ready) + 1;
@@ -256,6 +256,41 @@ bool signal_interrupts(void) {
             break;
         }
     }
+
+    return result;
+}
+
+bool signal_interrupts(void) {
+    fibril_mutex_lock(&signal_lock);
+    bool result = signal_interrupts_locked();
     fibril_mutex_unlock(&signal_lock);
     return result;
+}
+
+long signal_sleep(const struct timespec* deadline) {
+    long ret = 0;
+    fibril_mutex_lock(&signal_lock);
+
+    while (true) {
+        if (signal_interrupts_locked()) {
+            ret = -EINTR;
+            break;
+        }
+        if (deadline == NULL) {
+            fibril_condvar_wait(&signal_cv, &signal_lock);
+            continue;
+        }
+
+        struct timespec now;
+        getuptime(&now);
+        nsec_t left = ts_sub_diff(deadline, &now);
+        if (left <= 0) {
+            break;
+        }
+        /* round up: a timeout of 0 would mean "no timeout" */
+        fibril_condvar_wait_timeout(&signal_cv, &signal_lock, (left + 999) / 1000);
+    }
+
+    fibril_mutex_unlock(&signal_lock);
+    return ret;
 }
