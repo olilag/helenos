@@ -177,7 +177,9 @@ static void input_byte(tty_t* tty, uint8_t c) {
         }
 
         if (hit) {
-            flush_input(tty);
+            if (!(lf & NOFLSH)) {
+                flush_input(tty);
+            }
             echo_byte(tty, c);
             tty_raise(tty, sig);
             return;
