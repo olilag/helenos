@@ -138,6 +138,13 @@ static void commit_line(tty_t* tty) {
     fibril_condvar_broadcast(&tty->readable);
 }
 
+static void tty_raise(tty_t* tty, int sig) {
+    if (tty->ops->signal != NULL) {
+        tty->ops->signal(tty->arg, sig);
+        fibril_condvar_broadcast(&tty->readable);
+    }
+}
+
 static void input_byte(tty_t* tty, uint8_t c) {
     struct termios *t = &tty->termios;
     tcflag_t lf = t->c_lflag;
@@ -172,10 +179,7 @@ static void input_byte(tty_t* tty, uint8_t c) {
         if (hit) {
             flush_input(tty);
             echo_byte(tty, c);
-            if (tty->ops->signal != NULL) {
-                tty->ops->signal(tty->arg, sig);
-                fibril_condvar_broadcast(&tty->readable);
-            }
+            tty_raise(tty, sig);
             return;
         }
     }
@@ -359,7 +363,6 @@ static long tty_wait_input(tty_t* tty, size_t size) {
             fibril_condvar_wait(&tty->readable, &tty->lock);
         }
     }
-    return 0;
 }
 
 ssize_t tty_read(tty_t* tty, void* buf, size_t size) {
@@ -454,9 +457,8 @@ static void tty_set_winsize(tty_t* tty, const struct winsize* ws) {
 
 	tty->winsize = *ws;
 
-	if (changed && tty->ops->signal != NULL) {
-		tty->ops->signal(tty->arg, SIGWINCH);
-		fibril_condvar_broadcast(&tty->readable);
+	if (changed) {
+	    tty_raise(tty, SIGWINCH);
 	}
 
 	fibril_mutex_unlock(&tty->lock);
