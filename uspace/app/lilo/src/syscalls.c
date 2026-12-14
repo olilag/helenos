@@ -51,12 +51,10 @@
 #include <vfs/vfs.h>
 #include <task.h>
 
-#include "asm/signal.h"
 #include "files.h"
 #include "signal.h"
 #include "syscalls.h"
 
-#include "tty.h"
 #include "x86_64-linux-generic/asm/prctl.h"
 
 /* ------------------------- MACROS ----------------------------------------- */
@@ -596,40 +594,6 @@ finish:
     return ret;
 }
 
-DEFINE_LINUX_SYSCALL5(select, int, nfds, void*, readfs, void*, writefds, void*, exceptfds, struct timeval*, timeout) {
-    long ret;
-    if (nfds != 0) {
-        ret = -EINVAL;
-        goto finish;
-    }
-
-    if (timeout == NULL) {
-        ret = signal_sleep(NULL);
-        goto finish;
-    }
-
-    struct timespec end;
-    getuptime(&end);
-    end.tv_sec += timeout->tv_sec;
-    ts_add_diff(&end, timeout->tv_usec * 1000);
-
-    ret = signal_sleep(&end);
-
-    /* Linux writes the remaining time back */
-    struct timespec now;
-    getuptime(&now);
-    nsec_t left = ts_sub_diff(&end, &now);
-    if (left < 0) {
-        left = 0;
-    }
-    timeout->tv_sec = left / 1000000000L;
-    timeout->tv_usec = (left % 1000000000L) / 1000;
-
-finish:
-    LOG_SYSCALL(ret, "%d, %p, %p, %p, %p", nfds, readfs, writefds, exceptfds, timeout);
-    return ret;
-}
-
 DEFINE_LINUX_SYSCALL1(epoll_create1, int, flags) {
     long ret = -ENOMEM;
     LOG_SYSCALL(ret, "%d", flags);
@@ -695,68 +659,5 @@ DEFINE_LINUX_SYSCALL2(nanosleep, const struct timespec*, req, struct timespec*, 
 
 finish:
     LOG_SYSCALL(ret, "%p, %p", req, rem);
-    return ret;
-}
-
-struct pselect_sig {
-    sigset_t* sigset;
-    size_t sigsetsize;
-};
-
-DEFINE_LINUX_SYSCALL6(pselect6, int, nfds, unsigned long*, readfs, unsigned long*, writefds, unsigned long*, exceptfds, struct timespec*, timeout, const struct pselect_sig*, sig) {
-    long ret;
-    if (nfds != 1 || readfs == NULL || !(readfs[0] & 1) || writefds != NULL) {
-        ret = -ENOSYS;
-        goto finish;
-    }
-    if (timeout != NULL && (timeout->tv_sec != 0 || timeout->tv_nsec != 0)) {
-        /* finite waits not supported yet */
-        ret = -ENOSYS;
-        goto finish;
-    }
-    if (sig != NULL && sig->sigset != NULL) {
-        if (sig->sigsetsize != 8) {
-            ret = -EINVAL;
-            goto finish;
-        }
-
-        signal_set_temp_mask(*sig->sigset);
-    }
-
-    openedfile_t* file = openedfile_get_by_fd(0);
-    if (file->type != FILE_TYPE_TTY) {
-        ret = -EBADF;
-        goto finish;
-    }
-
-    tty_t* tty = file->tty;
-    bool ready;
-    if (timeout == NULL) {
-        ret = tty_wait_readable(tty, -1);
-        if (ret < 0) {
-            goto finish;
-        }
-        ready = true;
-    } else {
-        ready = tty_poll_readable(tty);
-        if (!ready && signal_interrupts()) {
-            ret = -EINTR;
-            goto finish;
-        }
-    }
-
-    signal_restore_mask();
-
-    if (!ready) {
-        readfs[0] &= ~1UL;
-    }
-    if (exceptfds != NULL) {
-        exceptfds[0] &= ~1UL;
-    }
-
-    ret = ready ? 1 : 0;
-
-finish:
-    LOG_SYSCALL(ret, "%d, %p, %p, %p, %p, %p", nfds, readfs, writefds, exceptfds, timeout, sig);
     return ret;
 }

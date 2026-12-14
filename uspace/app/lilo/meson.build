@@ -46,6 +46,7 @@ src = files(
         'src/syscalls/open.c',
         'src/syscalls/random.c',
         'src/syscalls/read.c',
+        'src/syscalls/select.c',
         'src/syscalls/signal.c',
         'src/syscalls/stat.c',
         'src/syscalls/times.c',
