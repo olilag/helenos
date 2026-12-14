@@ -2,6 +2,8 @@
 #include <fbfont/font-8x16.h>
 #include <macros.h>
 #include <stdbool.h>
+#include <time.h>
+#include <timeint.h>
 
 #include "asm/signal.h"
 #include "consts.h"
@@ -288,16 +290,74 @@ void tty_receive(tty_t* tty, const char* buf, size_t size) {
     fibril_mutex_unlock(&tty->lock);
 }
 
-static bool tty_readable(tty_t* tty) {
-    return (tty->termios.c_lflag & ICANON) ? tty->lines_count > 0 : tty->ready_count > 0;
+static usec_t now_usec(void) {
+    struct timespec now;
+    getuptime(&now);
+    return SEC2USEC(now.tv_sec) + NSEC2USEC(now.tv_nsec);
 }
 
-static long tty_wait_input(tty_t* tty) {
-    while (!tty_readable(tty)) {
+#define VTIME_UNIT_USEC 100000  /* VTIME is in deciseconds */
+
+static long tty_wait_input(tty_t* tty, size_t size) {
+    bool timer_on = false;
+    usec_t deadline = 0;
+    size_t seen = 0;
+
+    while (true) {
+        bool timed = false;
+
+        if (tty->termios.c_lflag & ICANON) {
+            if (tty->lines_count > 0) {
+                return 0;
+            }
+        } else {
+            size_t vmin = tty->termios.c_cc[VMIN];
+            usec_t vtime = (usec_t) tty->termios.c_cc[VTIME] * VTIME_UNIT_USEC;
+            size_t avail = tty->ready_count;
+
+            if (size == 0) {
+                return 0;
+            }
+
+            if (vmin > 0) {
+                size_t need = min(vmin, size);
+                if (avail >= need) {
+                    return 0;
+                }
+                if (vtime > 0 && avail > 0) {
+                    /* Inter-byte timer: restart whenever new bytes arrived. */
+                    if (!timer_on || avail != seen) {
+                        deadline = now_usec() + vtime;
+                        seen = avail;
+                        timer_on = true;
+                    }
+                    timed = true;
+                }
+            } else {
+                if (avail > 0 || vtime == 0) {
+                    return 0;            /* data ready, or pure poll */
+                }
+                if (!timer_on) {
+                    deadline = now_usec() + vtime;
+                    timer_on = true;
+                }
+                timed = true;
+            }
+        }
+
         if (tty->ops->interrupted != NULL && tty->ops->interrupted(tty->arg)) {
             return -EINTR;
         }
-        fibril_condvar_wait(&tty->readable, &tty->lock);
+
+        if (timed) {
+            usec_t now = now_usec();
+            if (now >= deadline) {
+                return 0;                /* timeout: caller returns what exists */
+            }
+            fibril_condvar_wait_timeout(&tty->readable, &tty->lock, deadline - now);
+        } else {
+            fibril_condvar_wait(&tty->readable, &tty->lock);
+        }
     }
     return 0;
 }
@@ -307,7 +367,7 @@ ssize_t tty_read(tty_t* tty, void* buf, size_t size) {
 
     fibril_mutex_lock(&tty->lock);
 
-    long err = tty_wait_input(tty);
+    long err = tty_wait_input(tty, size);
     if (err != 0) {
         fibril_mutex_unlock(&tty->lock);
         return err;
@@ -457,16 +517,44 @@ void tty_interrupt(tty_t* tty) {
     fibril_mutex_unlock(&tty->lock);
 }
 
-long tty_wait_readable(tty_t* tty) {
+static bool tty_poll_ready_locked(tty_t* tty) {
+    if (tty->termios.c_lflag & ICANON) {
+        return tty->lines_count > 0;
+    }
+    size_t vmin = tty->termios.c_cc[VMIN];
+    size_t vtime = tty->termios.c_cc[VTIME];
+    size_t amt = (vmin > 0 && vtime == 0) ? vmin : 1;
+    return tty->ready_count >= amt;
+}
+
+long tty_wait_readable(tty_t* tty, int64_t timeout_usec) {
+    usec_t deadline = (timeout_usec >= 0) ? now_usec() + timeout_usec : 0;
+    long ret = 0;
+
     fibril_mutex_lock(&tty->lock);
-    long ret = tty_wait_input(tty);
+    while (!tty_poll_ready_locked(tty)) {
+        if (tty->ops->interrupted != NULL && tty->ops->interrupted(tty->arg)) {
+            ret = -EINTR;
+            break;
+        }
+        if (timeout_usec < 0) {
+            fibril_condvar_wait(&tty->readable, &tty->lock);
+        } else {
+            usec_t now = now_usec();
+            if (now >= deadline) {
+                ret = -ETIMEOUT;
+                break;
+            }
+            fibril_condvar_wait_timeout(&tty->readable, &tty->lock, deadline - now);
+        }
+    }
     fibril_mutex_unlock(&tty->lock);
     return ret;
 }
 
 bool tty_poll_readable(tty_t* tty) {
     fibril_mutex_lock(&tty->lock);
-    bool ready = tty_readable(tty);
+    bool ready = tty_poll_ready_locked(tty);
     fibril_mutex_unlock(&tty->lock);
     return ready;
 }

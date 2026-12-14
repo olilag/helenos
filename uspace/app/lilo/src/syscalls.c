@@ -732,7 +732,7 @@ DEFINE_LINUX_SYSCALL6(pselect6, int, nfds, unsigned long*, readfs, unsigned long
     tty_t* tty = file->tty;
     bool ready;
     if (timeout == NULL) {
-        ret = tty_wait_readable(tty);
+        ret = tty_wait_readable(tty, -1);
         if (ret < 0) {
             goto finish;
         }
