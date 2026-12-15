@@ -1,3 +1,4 @@
+#include <abi/arch/masq.h>
 #include <errno.h>
 #include <fibril_synch.h>
 #include <mem.h>
@@ -193,6 +194,7 @@ static bool deliver_signal(masq_t* ctx, int sig) {
 
     uintptr_t sp = ctx->rsp - 128;              /* red zone */
     sp = (sp - 512) & ~(uintptr_t) 63;
+    void* fpstate = (void*) sp;
     sp = ((sp - sizeof(struct rt_frame)) & ~(uintptr_t) 15) - 8;
 
     struct rt_frame* f = (void*) sp;
@@ -205,7 +207,8 @@ static bool deliver_signal(masq_t* ctx, int sig) {
 
     f->uc.uc_mcontext.rip = ctx->rcx;
     f->uc.uc_mcontext.eflags = ctx->r11;
-    f->uc.uc_mcontext.fpstate = 0;
+    memcpy(fpstate, ctx->fpu, sizeof(ctx->fpu));
+    f->uc.uc_mcontext.fpstate = fpstate;
     f->uc.uc_sigmask = restore_saved_mask ? saved_mask : signal_mask;
     restore_saved_mask = false;
 
@@ -248,6 +251,9 @@ void sigreturn(masq_t* ctx) {
     #define RESTORE(r) ctx->r = sc->r;
     FOR_REGS(RESTORE)
     ctx->rcx = sc->rip;                         /* overrides restored rcx */
+    if (sc->fpstate != 0) {
+        memcpy(ctx->fpu, sc->fpstate, sizeof(ctx->fpu));
+    }
 }
 
 static bool signal_interrupts_locked(void) {
