@@ -44,6 +44,9 @@ typedef struct masq {
     uint64_t r12, r13, r14, r15;
 	uint64_t fsbase, gsbase;
 	uint64_t reserved;
+#ifdef CONFIG_FPU
+	_Alignas(16) uint8_t fpu[512];
+#endif
 } masq_t;
 
 
