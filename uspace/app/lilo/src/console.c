@@ -1,3 +1,4 @@
+#include <abi/arch/masq.h>
 #include <fibril.h>
 #include <io/console.h>
 #include <mem.h>
@@ -7,6 +8,8 @@
 #include <str.h>
 
 #include "console.h"
+#include "emu_process.h"
+#include "emu_thread.h"
 #include "exit.h"
 #include "signal.h"
 #include "tty.h"
@@ -249,11 +252,12 @@ static void tty_flush(void* arg) {
 }
 
 static void tty_signal(void* arg, int sig) {
-    raise_signal(sig);
+    emu_process_t* proc = emu_process_active();
+    raise_signal_process(proc, sig);
 }
 
-static bool tty_interrupted(void* arg) {
-    return signal_interrupts();
+static bool tty_interrupted(void* arg, masq_t* ctx) {
+    return signal_interrupts(&thread_of(ctx)->sig);
 }
 
 tty_ops_t tty_ops = {

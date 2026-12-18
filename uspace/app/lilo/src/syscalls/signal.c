@@ -2,6 +2,7 @@
 #include <task.h>
 
 #include "asm/signal.h"
+#include "emu_thread.h"
 #include "signal.h"
 #include "syscalls.h"
 
@@ -21,7 +22,7 @@ DEFINE_LINUX_SYSCALL4(rt_sigprocmask, int, how, const sigset_t*, set, sigset_t*,
     if (sigsetsize != 8) {
         ret = -EINVAL;
     } else {
-        ret = sigprocmask(how, set, oldset);
+        ret = sigprocmask(&thread_of(masq)->sig, how, set, oldset);
     }
     LOG_SYSCALL(ret, "%d, %p, %p, %lu", how, set, oldset, sigsetsize);
     return ret;
@@ -34,7 +35,8 @@ DEFINE_LINUX_SYSCALL2(kill, long, pid, int, sig) {
         goto finish;
     }
 
-    ret = raise_signal(sig);
+    // TODO: do lookup based on pid value
+    ret = raise_signal(&thread_of(masq)->sig, sig);
 
 finish:
     LOG_SYSCALL(ret, "%ld, %d", pid, sig);

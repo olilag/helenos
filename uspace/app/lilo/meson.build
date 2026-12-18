@@ -31,6 +31,8 @@ deps = ['console', 'fbfont']
 src = files(
         'main.c',
         'src/console.c',
+        'src/emu_process.c',
+        'src/emu_thread.c',
         'src/exit.c',
         'src/files.c',
         'src/signal.c',

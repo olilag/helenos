@@ -1,5 +1,7 @@
+#include <abi/arch/masq.h>
 #include <time.h>
 
+#include "emu_thread.h"
 #include "files.h"
 #include "signal.h"
 #include "syscalls.h"
@@ -28,7 +30,7 @@ static int64_t timeout_to_usec(int64_t sec, int64_t nsec) {
 }
 
 static long do_select(int nfds, unsigned long* readfds, unsigned long* writefds,
-    unsigned long* exceptfds, int64_t timeout_usec, const sigset_t* tmp_mask) {
+    unsigned long* exceptfds, int64_t timeout_usec, const sigset_t* tmp_mask, masq_t* masq) {
     long ret;
 
     if (nfds < 0) {
@@ -52,21 +54,21 @@ static long do_select(int nfds, unsigned long* readfds, unsigned long* writefds,
 
     /* Only after validation, so error paths don't leak the temporary mask. */
     if (tmp_mask != NULL) {
-        signal_set_temp_mask(*tmp_mask);
+        signal_set_temp_mask(&thread_of(masq)->sig, *tmp_mask);
     }
 
     if (tty == NULL) {
         /* select(0, ...) is a sleep */
         if (timeout_usec < 0) {
-            ret = signal_sleep(NULL);
+            ret = signal_sleep(&thread_of(masq)->sig, NULL);
         } else {
             struct timespec end;
             getuptime(&end);
             ts_add_diff(&end, timeout_usec * 1000);
-            ret = signal_sleep(&end);
+            ret = signal_sleep(&thread_of(masq)->sig, &end);
         }
     } else {
-        long w = tty_wait_readable(tty, timeout_usec);
+        long w = tty_wait_readable(tty, timeout_usec, masq);
         if (w == 0) {
             ret = 1;
         } else if (w == -ETIMEOUT) {
@@ -99,7 +101,7 @@ DEFINE_LINUX_SYSCALL5(select, int, nfds, unsigned long*, readfds, unsigned long*
         getuptime(&start);
     }
 
-    ret = do_select(nfds, readfds, writefds, exceptfds, usec, NULL);
+    ret = do_select(nfds, readfds, writefds, exceptfds, usec, NULL, masq);
 
     if (timeout != NULL) {
         /* Linux writes the remaining time back */
@@ -141,7 +143,7 @@ DEFINE_LINUX_SYSCALL6(pselect6, int, nfds, unsigned long*, readfds, unsigned lon
     }
 
     /* pselect6 does not modify the timeout. */
-    ret = do_select(nfds, readfds, writefds, exceptfds, usec, mask);
+    ret = do_select(nfds, readfds, writefds, exceptfds, usec, mask, masq);
 
 finish:
     LOG_SYSCALL(ret, "%d, %p, %p, %p, %p, %p", nfds, readfds, writefds, exceptfds, timeout, sig);

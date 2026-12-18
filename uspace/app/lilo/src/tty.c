@@ -1,3 +1,4 @@
+#include <abi/arch/masq.h>
 #include <errno.h>
 #include <fbfont/font-8x16.h>
 #include <macros.h>
@@ -304,7 +305,7 @@ static usec_t now_usec(void) {
 
 #define VTIME_UNIT_USEC 100000  /* VTIME is in deciseconds */
 
-static long tty_wait_input(tty_t* tty, size_t size) {
+static long tty_wait_input(tty_t* tty, size_t size, masq_t* ctx) {
     bool timer_on = false;
     usec_t deadline = 0;
     size_t seen = 0;
@@ -351,7 +352,7 @@ static long tty_wait_input(tty_t* tty, size_t size) {
             }
         }
 
-        if (tty->ops->interrupted != NULL && tty->ops->interrupted(tty->arg)) {
+        if (tty->ops->interrupted != NULL && tty->ops->interrupted(tty->arg, ctx)) {
             return -EINTR;
         }
 
@@ -367,12 +368,12 @@ static long tty_wait_input(tty_t* tty, size_t size) {
     }
 }
 
-ssize_t tty_read(tty_t* tty, void* buf, size_t size) {
+ssize_t tty_read(tty_t* tty, void* buf, size_t size, masq_t* ctx) {
     size_t n;
 
     fibril_mutex_lock(&tty->lock);
 
-    long err = tty_wait_input(tty, size);
+    long err = tty_wait_input(tty, size, ctx);
     if (err != 0) {
         fibril_mutex_unlock(&tty->lock);
         return err;
@@ -531,13 +532,13 @@ static bool tty_poll_ready_locked(tty_t* tty) {
     return tty->ready_count >= amt;
 }
 
-long tty_wait_readable(tty_t* tty, int64_t timeout_usec) {
+long tty_wait_readable(tty_t* tty, int64_t timeout_usec, masq_t* ctx) {
     usec_t deadline = (timeout_usec >= 0) ? now_usec() + timeout_usec : 0;
     long ret = 0;
 
     fibril_mutex_lock(&tty->lock);
     while (!tty_poll_ready_locked(tty)) {
-        if (tty->ops->interrupted != NULL && tty->ops->interrupted(tty->arg)) {
+        if (tty->ops->interrupted != NULL && tty->ops->interrupted(tty->arg, ctx)) {
             ret = -EINTR;
             break;
         }

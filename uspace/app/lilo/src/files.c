@@ -48,26 +48,26 @@
 
 static openedfile_t files[MAX_FILES];
 
-static ssize_t read_regular_file(openedfile_t *file, void *buffer, size_t size) {
+static ssize_t read_regular_file(openedfile_t *file, void *buffer, size_t size, masq_t* ctx) {
     assert(file->type == FILE_TYPE_REGULAR_FILE);
     size_t nbyte;
     const unsigned long rc = vfs_read(file->vfs.handle, &file->vfs.position, buffer, size, &nbyte);
     return (rc == EOK) ? nbyte : -rc;
 }
 
-static ssize_t read_stdin(openedfile_t *file, void *buffer, size_t size) {
+static ssize_t read_stdin(openedfile_t *file, void *buffer, size_t size, masq_t* ctx) {
     assert(file->type == FILE_TYPE_STDIN);
     return fread(buffer, 1, size, *(file->stdio));
 }
 
-static ssize_t read_stdout(openedfile_t *file, void *buffer, size_t size) {
+static ssize_t read_stdout(openedfile_t *file, void *buffer, size_t size, masq_t* ctx) {
     assert(file->type == FILE_TYPE_STDOUTS);
     return -EBADF;
 }
 
-static ssize_t read_console(openedfile_t *file, void *buffer, size_t size) {
+static ssize_t read_console(openedfile_t *file, void *buffer, size_t size, masq_t* ctx) {
     assert(file->type == FILE_TYPE_TTY);
-    return tty_read(file->tty, buffer, size);
+    return tty_read(file->tty, buffer, size, ctx);
 }
 
 static ssize_t write_regular_file(openedfile_t *file, void *buffer, size_t size) {

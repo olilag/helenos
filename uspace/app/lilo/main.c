@@ -50,6 +50,8 @@
 #include <str.h>
 #include <str_error.h>
 
+#include "emu_process.h"
+#include "emu_thread.h"
 #include "exit.h"
 #include "files.h"
 #include "linux/auxvec.h"
@@ -63,8 +65,6 @@
 #define SYSCALL_ENTRY(name) [__NR_##name] = sys_##name
 
 /* ------------------------- TYPE DECLARATIONS ------------------------------ */
-
-typedef long (*syscall_handler)(long a1, long a2, long a3, long a4, long a5, long a6, masq_t *masq);
 
 typedef struct {
     long int a_type; /* Entry type */
@@ -89,7 +89,7 @@ static void *auxv_create(void *auxv, int argc, char **argv_p, char **envp_p);
 #undef __syscall_entry
 #define __syscall_entry(name) SYSCALL_ENTRY(name),
 
-const syscall_handler handlers[334] = {
+const syscall_handler_t handlers[334] = {
 #include "syscalls.in"
 };
 
@@ -214,17 +214,18 @@ static int run_prog(int argc, char **argv) {
         return err;
     }
 
-    uint8_t* emu_stack = as_area_create(AS_AREA_ANY, STACK_SIZE, AS_AREA_READ | AS_AREA_WRITE | AS_AREA_CACHEABLE | AS_AREA_GUARD | AS_AREA_LATE_RESERVE, AS_AREA_UNPAGED);
-    if (emu_stack == AS_MAP_FAILED) {
-        return ENOMEM;
-    }
-
     fibril_enable_multithreaded();
+    int main_tid = 2;
+    emu_process_init(main_tid);
 
     err = files_init();
     if (err != EOK) {
-        as_area_destroy(emu_stack);
         return err;
+    }
+
+    uint8_t* emu_main_stack = as_area_create(AS_AREA_ANY, STACK_SIZE, AS_AREA_READ | AS_AREA_WRITE | AS_AREA_CACHEABLE | AS_AREA_GUARD | AS_AREA_LATE_RESERVE, AS_AREA_UNPAGED);
+    if (emu_main_stack == AS_MAP_FAILED) {
+        return ENOMEM;
     }
 
     static char env_term[] = "TERM=dumb";
@@ -238,49 +239,44 @@ static int run_prog(int argc, char **argv) {
         // Create the AUXV (https://www.elttam.com/blog/playing-with-canaries/)
         // http://articles.manugarg.com/aboutelfauxiliaryvectors
         // https://refspecs.linuxfoundation.org/LSB_1.3.0/IA64/spec/auxiliaryvector.html
-        .rsp = (uint64_t) auxv_create(&emu_stack[STACK_SIZE], argc, argv, guest_env)
+        .rsp = (uint64_t) auxv_create(&emu_main_stack[STACK_SIZE], argc, argv, guest_env)
     };
 
-    bool forked = false;
-    masq_t backup_context;
-
-    int rc;
-    while ((rc = emu_rc()) == -1) {
-        masq(&context);
-        const long id = context.rax;
-        if (id == __NR_exit || id == __NR_exit_group) {
-            rc = context.rdi;
-            emu_exit(rc);
-            break;
-        } else if (id == __NR_vfork) {
-            backup_context = context;
-            forked = true;
-            // For now return 0. The child should run first
-            context.rax = 0;
-        } else if (id == __NR_rt_sigreturn) {
-            sigreturn(&context);
-        } else if (handlers[id] == NULL) {
-            rc = 0;
-            emu_exit(rc);
-            fprintf(stderr, "Unhandled syscall: %ld\n", id);
-            break;
-        } else {
-            assert(!forked || id == __NR_execve);
-            context.rax = handlers[id](context.rdi, context.rsi, context.rdx, context.r10, context.r8, context.r9, &context);
-
-            if(forked) {
-                forked = false;
-                // Previous syscall was execve, the rax holds child pid
-                backup_context.rax = context.rax;
-                context = backup_context;
-            }
-        }
-        check_signal(&context);
+    emu_thread_t* emu_main_thread = emu_thread_create();
+    if (emu_main_thread == NULL) {
+        as_area_destroy(emu_main_stack);
+        files_done();
+        return ENOMEM;
     }
+    emu_main_thread->ctx = context;
+    emu_main_thread->tid = main_tid;
 
+    emu_process_t* proc = emu_process_active();
+    list_append(&emu_main_thread->process_threads_link, &proc->threads);
+    proc->nthreads = 1;
+
+    emu_thread_run(emu_main_thread);
+
+    fibril_mutex_lock(&proc->lock);
+    while (proc->nthreads > 0) {
+        errno_t e = fibril_condvar_wait_timeout(&proc->all_done, &proc->lock, 500000);
+        if (e == ETIMEOUT && emu_rc() != -1) {
+            break;
+        }
+    }
+    bool clean = (proc->nthreads == 0);
+    fibril_mutex_unlock(&proc->lock);
+
+    int rc = emu_rc();
     fprintf(stderr, "exit(%d)\n", rc);
     files_done();
-    as_area_destroy(emu_stack);
+
+    if (clean) {
+        free(emu_main_thread);
+        as_area_destroy(emu_main_stack);
+    }
+
+    exit(emu_rc());
 
     return INT32_MAX;
 }

@@ -45,7 +45,7 @@ struct iovec {
 
 DEFINE_LINUX_SYSCALL3(read, int, fd, char *, buf, size_t, size) {
 	openedfile_t *file = openedfile_get_by_fd(fd);
-	const long ret = (file == NULL) ? -EBADF : openedfile_ops[file->type].read(file, buf, size);
+	const long ret = (file == NULL) ? -EBADF : openedfile_ops[file->type].read(file, buf, size, masq);
 	LOG_SYSCALL(ret, "%d, %p, %ld", fd, buf, size);
 	return ret;
 }
@@ -62,7 +62,7 @@ DEFINE_LINUX_SYSCALL3(readv, int, fd, const struct iovec *, iov, int, count) {
 		if (iov[i].iov_len == 0) {
 			continue;
 		}
-		ssize_t read = openedfile_ops[file->type].read(file, iov[i].iov_base, iov[i].iov_len);
+		ssize_t read = openedfile_ops[file->type].read(file, iov[i].iov_base, iov[i].iov_len, masq);
 		if (read <= 0) {
 			if (ret > 0) {
 				// Managed to read at least something. We will report

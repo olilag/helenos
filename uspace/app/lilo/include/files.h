@@ -33,6 +33,7 @@
 #ifndef _LIBINUX_FILES_H
 #define _LIBINUX_FILES_H
 
+#include <abi/arch/masq.h>
 #include <vfs/vfs.h>
 
 #include "tty.h"
@@ -53,7 +54,7 @@ typedef struct {
 typedef struct openedfile openedfile_t;
 
 typedef struct {
-    ssize_t (*read)(openedfile_t *, void *, size_t);
+    ssize_t (*read)(openedfile_t *, void *, size_t, masq_t*);
     ssize_t (*write)(openedfile_t *, void *, size_t);
 } openedfile_ops_t;
 

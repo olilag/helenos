@@ -3,7 +3,7 @@
 
 #include <stdbool.h>
 
-void emu_exit(int rc);
+bool emu_exit_try(int rc);
 int emu_rc(void);
 
 #endif

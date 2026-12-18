@@ -2,21 +2,41 @@
 #define LILO_SIGNAL_H
 
 #include <abi/arch/masq.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <time.h>
 
 #include "asm/signal.h"
 
+typedef struct emu_process emu_process_t;
+typedef struct emu_thread emu_thread_t;
+
+typedef struct {
+    void (*sa_handler)(int);
+    sigset_t sa_mask;
+    unsigned int sa_flags;
+    void (*sa_restorer)(void);
+} emu_sigaction_t;
+
+typedef struct {
+    atomic_uint_fast64_t mask;      /* written by owner under signal_lock, read lock-free by others */
+    atomic_uint_fast64_t pending;   /* thread-directed (tgkill) */
+    sigset_t saved_mask;            /* sigsuspend/ppoll temp mask, owner only */
+    bool restore_saved_mask;
+} emu_sigstate_t;
+
 long sigaction(int sig, const struct sigaction* act, struct sigaction* oldact);
-long sigprocmask(int how, const sigset_t* set, sigset_t* oldset);
+long sigprocmask(emu_sigstate_t* st, int how, const sigset_t* set, sigset_t* oldset);
 void sigreturn(masq_t *ctx);
 
-long raise_signal(int sig);
+long raise_signal_process(emu_process_t* proc, int sig);
+long raise_signal(emu_sigstate_t* st, int sig);
 
-void check_signal(masq_t* context);
-bool signal_interrupts(void);
-long signal_sleep(const struct timespec* deadline);
-void signal_set_temp_mask(sigset_t mask);
-void signal_restore_mask(void);
+void check_signal(masq_t* ctx);
+bool signal_interrupts(emu_sigstate_t* st);
+long signal_sleep(emu_sigstate_t* st, const struct timespec* deadline);
+void signal_set_temp_mask(emu_sigstate_t* st, sigset_t mask);
+void signal_restore_mask(emu_sigstate_t* st);
+void signal_thread_init(emu_sigstate_t* child, emu_sigstate_t* parent);
 
 #endif

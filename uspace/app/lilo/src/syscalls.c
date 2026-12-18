@@ -51,6 +51,8 @@
 #include <vfs/vfs.h>
 #include <task.h>
 
+#include "emu_process.h"
+#include "emu_thread.h"
 #include "files.h"
 #include "signal.h"
 #include "syscalls.h"
@@ -154,13 +156,13 @@ DEFINE_LINUX_SYSCALL0(getuid) {
 }
 
 DEFINE_LINUX_SYSCALL0(getpid) {
-    const long ret = task_get_id(); // Zero is suspicious here...
+    const long ret = emu_process_active()->tgid;
     LOG_SYSCALL(ret, "");
     return ret;
 }
 
 DEFINE_LINUX_SYSCALL0(getppid) {
-    const long ret = task_get_id() - 1; // Zero is suspicious here...
+    const long ret = emu_process_active()->tgid - 1;
     LOG_SYSCALL(ret, "");
     return ret;
 }
@@ -442,9 +444,11 @@ DEFINE_LINUX_SYSCALL4(prlimit64, long, pid, int, resource, void*, old_limit, voi
     return ret;
 }
 
-DEFINE_LINUX_SYSCALL1(set_tid_address, int*, address) {
-    long ret = task_get_id();
-    LOG_SYSCALL(ret, "%p", address);
+DEFINE_LINUX_SYSCALL1(set_tid_address, uint64_t, address) {
+    emu_thread_t* thread = thread_of(masq);
+    thread->clear_child_tid = address;
+    long ret = thread->tid;
+    LOG_SYSCALL(ret, "%p", (int*)address);
     return ret;
 }
 
@@ -645,7 +649,7 @@ DEFINE_LINUX_SYSCALL2(nanosleep, const struct timespec*, req, struct timespec*, 
     end.tv_sec += req->tv_sec;
     ts_add_diff(&end, req->tv_nsec);
 
-    ret = signal_sleep(&end);
+    ret = signal_sleep(&thread_of(masq)->sig, &end);
     if (ret == -EINTR && rem != NULL) {
         struct timespec now;
         getuptime(&now);

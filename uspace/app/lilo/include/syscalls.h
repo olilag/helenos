@@ -105,4 +105,8 @@ static inline const char* __str_error_name(errno_t e) {
 #include "syscalls.in"
 #undef __syscall_entry
 
+typedef long (*syscall_handler_t)(long a1, long a2, long a3, long a4, long a5, long a6, masq_t *masq);
+
+extern const syscall_handler_t handlers[334];
+
 #endif /* LILO_SYSCALLS_H */
