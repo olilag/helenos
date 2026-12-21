@@ -45,7 +45,7 @@
 #include "files.h"
 #include "tty.h"
 
-#define MAX_FILES 16
+#define MAX_FILES 128
 
 FIBRIL_MUTEX_INITIALIZE(files_lock);
 static openedfile_t files[MAX_FILES];
