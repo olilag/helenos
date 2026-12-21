@@ -55,6 +55,7 @@
 #include <config.h>
 #include <time/clock.h>
 #include <time/timeout.h>
+#include <proc/masq.h>
 #include <proc/scheduler.h>
 #include <proc/thread.h>
 #include <proc/task.h>
@@ -266,6 +267,7 @@ void main_bsp_separated_stack(void)
 	kio_init();
 	log_init();
 	stats_init();
+	masq_init();
 
 	/*
 	 * Create kernel task.

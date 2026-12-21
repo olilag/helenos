@@ -98,6 +98,7 @@ generic_src += files(
 	'src/mm/reserve.c',
 	'src/printf/printf.c',
 	'src/printf/vprintf.c',
+	'src/proc/masq.c',
 	'src/proc/program.c',
 	'src/proc/scheduler.c',
 	'src/proc/task.c',

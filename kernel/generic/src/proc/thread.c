@@ -37,6 +37,7 @@
  */
 
 #include <assert.h>
+#include <proc/masq.h>
 #include <proc/scheduler.h>
 #include <proc/thread.h>
 #include <proc/task.h>
@@ -167,7 +168,7 @@ static size_t thr_destructor(void *obj)
 
 	/* call the architecture-specific part of the destructor */
 	thr_destructor_arch(thread);
-
+	masq_free(thread);
 	frame_free(KA2PA(thread->kstack), STACK_FRAMES);
 
 	return STACK_FRAMES;  /* number of frames freed */
@@ -325,7 +326,7 @@ static void thread_destroy(void *obj)
 	irq_spinlock_lock(&thread->task->lock, false);
 
 	list_remove(&thread->th_link);
-	
+
 	/* If the masq remains set after the previous task, it would cause the
 	 * page fault in next thread */
 	thread->masq = NULL;

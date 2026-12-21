@@ -35,6 +35,7 @@
 #ifndef KERN_THREAD_H_
 #define KERN_THREAD_H_
 
+#include <stdbool.h>
 #include <synch/waitq.h>
 #include <proc/task.h>
 #include <time/timeout.h>
@@ -143,6 +144,7 @@ typedef struct thread {
 	uint8_t *kstack;
 
 	struct masq *masq;
+	bool is_masq;
 
 	/*
 	 * Local fields.
