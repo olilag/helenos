@@ -4,6 +4,7 @@ __syscall_entry(geteuid)
 __syscall_entry(getgid)
 __syscall_entry(getpid)
 __syscall_entry(getppid)
+__syscall_entry(gettid)
 __syscall_entry(getuid)
 
 // syscall 1
@@ -55,6 +56,8 @@ __syscall_entry(readlink)
 __syscall_entry(readv)
 __syscall_entry(sched_getaffinity)
 __syscall_entry(socket)
+__syscall_entry(tgkill)
+__syscall_entry(tkill)
 __syscall_entry(write)
 __syscall_entry(writev)
 
@@ -67,9 +70,11 @@ __syscall_entry(sendfile)
 __syscall_entry(wait4)
 
 // syscall 5
+__syscall_entry(clone)
 __syscall_entry(mremap)
 __syscall_entry(select)
 
 // syscall 6
+__syscall_entry(futex)
 __syscall_entry(mmap)
 __syscall_entry(pselect6)

@@ -15,6 +15,7 @@
 #include "emu_process.h"
 #include "emu_thread.h"
 #include "exit.h"
+#include "futex.h"
 #include "signal.h"
 
 static void default_sa_handler(int sig) {
@@ -95,11 +96,7 @@ long sigprocmask(emu_sigstate_t* st, int how, const sigset_t* set, sigset_t* old
     if (set != NULL) {
         switch (how) {
         case SIG_BLOCK: {
-            if (*set & UNBLOCKABLE) {
-                fibril_mutex_unlock(&proc->signal_lock);
-                return -EINVAL;
-            }
-            sigset_t m = atomic_load(&st->mask) | *set;
+            sigset_t m = atomic_load(&st->mask) | (*set & ~UNBLOCKABLE);
             atomic_store(&st->mask, m);
             break;
         }
@@ -109,11 +106,7 @@ long sigprocmask(emu_sigstate_t* st, int how, const sigset_t* set, sigset_t* old
             break;
         }
         case SIG_SETMASK:
-            if (*set & UNBLOCKABLE) {
-                fibril_mutex_unlock(&proc->signal_lock);
-                return -EINVAL;
-            }
-            atomic_store(&st->mask, *set);
+            atomic_store(&st->mask, *set & ~UNBLOCKABLE);
             break;
         default:
             fibril_mutex_unlock(&proc->signal_lock);
@@ -123,7 +116,7 @@ long sigprocmask(emu_sigstate_t* st, int how, const sigset_t* set, sigset_t* old
 
     fibril_mutex_unlock(&proc->signal_lock);
 
-    return 0;
+    return EOK;
 }
 
 long raise_signal_process(emu_process_t* proc, int sig) {
@@ -136,10 +129,12 @@ long raise_signal_process(emu_process_t* proc, int sig) {
     fibril_condvar_broadcast(&proc->signal_cv);
     fibril_mutex_unlock(&proc->signal_lock);
 
-    return 0;
+    futex_kick_all();
+
+    return EOK;
 }
 
-long raise_signal(emu_sigstate_t* st, int sig) {
+long raise_signal_thread(emu_sigstate_t* st, int sig) {
     if (!sig_in_range(sig)) {
         return -EINVAL;
     }
@@ -151,7 +146,9 @@ long raise_signal(emu_sigstate_t* st, int sig) {
     fibril_condvar_broadcast(&proc->signal_cv);
     fibril_mutex_unlock(&proc->signal_lock);
 
-    return 0;
+    futex_kick_all();
+
+    return EOK;
 }
 
 #define FOR_REGS(X) X(r8) X(r9) X(r10) X(r11) X(r12) X(r13) X(r14) X(r15) \
@@ -251,7 +248,7 @@ void check_signal(masq_t* ctx) {
 void sigreturn(masq_t* ctx) {
     emu_process_t* proc = emu_process_active();
     emu_sigstate_t* st = &thread_of(ctx)->sig;
-    struct ucontext* uc = (void*) ctx->rsp;    /* restorer's rsp */
+    struct ucontext* uc = (void*)ctx->rsp;    /* restorer's rsp */
     struct sigcontext* sc = &uc->uc_mcontext;
 
     fibril_mutex_lock(&proc->signal_lock);
@@ -344,4 +341,9 @@ void signal_restore_mask(emu_sigstate_t* st) {
         st->restore_saved_mask = false;
     }
     fibril_mutex_unlock(&proc->signal_lock);
+}
+
+void signal_thread_init(emu_sigstate_t* child, emu_sigstate_t* parent) {
+    uint64_t mask = atomic_load(&parent->mask);
+    atomic_store(&child->mask, mask);
 }

@@ -21,7 +21,7 @@ typedef struct {
 typedef struct {
     atomic_uint_fast64_t mask;      /* written by owner under signal_lock, read lock-free by others */
     atomic_uint_fast64_t pending;   /* thread-directed (tgkill) */
-    sigset_t saved_mask;            /* sigsuspend/ppoll temp mask, owner only */
+    sigset_t saved_mask;            /* temp mask, owner only */
     bool restore_saved_mask;
 } emu_sigstate_t;
 
@@ -30,7 +30,7 @@ long sigprocmask(emu_sigstate_t* st, int how, const sigset_t* set, sigset_t* old
 void sigreturn(masq_t *ctx);
 
 long raise_signal_process(emu_process_t* proc, int sig);
-long raise_signal(emu_sigstate_t* st, int sig);
+long raise_signal_thread(emu_sigstate_t* st, int sig);
 
 void check_signal(masq_t* ctx);
 bool signal_interrupts(emu_sigstate_t* st);

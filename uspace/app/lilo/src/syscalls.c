@@ -54,6 +54,7 @@
 #include "emu_process.h"
 #include "emu_thread.h"
 #include "files.h"
+#include "futex.h"
 #include "signal.h"
 #include "syscalls.h"
 
@@ -163,6 +164,12 @@ DEFINE_LINUX_SYSCALL0(getpid) {
 
 DEFINE_LINUX_SYSCALL0(getppid) {
     const long ret = emu_process_active()->tgid - 1;
+    LOG_SYSCALL(ret, "");
+    return ret;
+}
+
+DEFINE_LINUX_SYSCALL0(gettid) {
+    const long ret = thread_of(masq)->tid;
     LOG_SYSCALL(ret, "");
     return ret;
 }
@@ -663,5 +670,30 @@ DEFINE_LINUX_SYSCALL2(nanosleep, const struct timespec*, req, struct timespec*, 
 
 finish:
     LOG_SYSCALL(ret, "%p, %p", req, rem);
+    return ret;
+}
+
+#define FUTEX_WAIT 0
+#define FUTEX_WAKE 1
+#define FUTEX_PRIVATE_FLAG   128
+#define FUTEX_CLOCK_REALTIME 256
+#define FUTEX_CMD_MASK (~(FUTEX_PRIVATE_FLAG | FUTEX_CLOCK_REALTIME))
+
+DEFINE_LINUX_SYSCALL6(futex, uint32_t*, uaddr, int, op, uint32_t, val, const struct timespec*, timeout, uint32_t*, uaddr2, uint32_t, val3) {
+    long ret;
+
+    switch (op & FUTEX_CMD_MASK) {
+    case FUTEX_WAIT:
+        ret = futex_wait(&thread_of(masq)->sig, uaddr, val, timeout);
+        break;
+    case FUTEX_WAKE:
+        ret = futex_wake_addr((uintptr_t)uaddr, val);
+        break;
+    default:
+        ret = -ENOSYS;
+        break;
+    }
+
+    LOG_SYSCALL(ret, "%p, %d, %u, %p, %p, %u", uaddr, op, val, timeout, uaddr2, val3);
     return ret;
 }

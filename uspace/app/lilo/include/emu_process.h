@@ -25,7 +25,7 @@ typedef struct emu_process {
 
 void emu_process_init(int tgid);
 emu_process_t* emu_process_active(void);
-
+void emu_process_wake_all(void);
 void emu_process_exit_group(int rc);
 
 #endif

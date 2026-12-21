@@ -40,6 +40,7 @@
 #include <elf/elf_mod.h>
 #include <errno.h>
 #include <fibril.h>
+#include <fibril_synch.h>
 #include <getopt.h>
 #include <malloc.h>
 #include <masq.h>
@@ -102,6 +103,7 @@ int verbose = 0;
 
 /* ------------------------- PUBLIC FUNCTION DEFINITIONS -------------------- */
 
+FIBRIL_MUTEX_INITIALIZE(print_lock);
 FILE* print_file;
 
 void print_log(const char* fmt, ...) {
@@ -113,7 +115,9 @@ void print_log(const char* fmt, ...) {
     va_start(args, fmt);
 
     if (print_file != NULL) {
+        fibril_mutex_lock(&print_lock);
         vfprintf(print_file, fmt, args);
+        fibril_mutex_unlock(&print_lock);
     }
 
     va_end(args);

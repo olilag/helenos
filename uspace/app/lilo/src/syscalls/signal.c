@@ -1,7 +1,9 @@
+#include <fibril_synch.h>
 #include <stddef.h>
 #include <task.h>
 
 #include "asm/signal.h"
+#include "emu_process.h"
 #include "emu_thread.h"
 #include "signal.h"
 #include "syscalls.h"
@@ -28,17 +30,75 @@ DEFINE_LINUX_SYSCALL4(rt_sigprocmask, int, how, const sigset_t*, set, sigset_t*,
     return ret;
 }
 
-DEFINE_LINUX_SYSCALL2(kill, long, pid, int, sig) {
+DEFINE_LINUX_SYSCALL2(kill, int, pid, int, sig) {
+    emu_process_t* proc = emu_process_active();
     long ret;
-    if ((unsigned long)pid != task_get_id()) {
-        ret = -EPERM;
+
+    if (pid != proc->tgid) {
+        ret = -ESRCH;
         goto finish;
     }
 
-    // TODO: do lookup based on pid value
-    ret = raise_signal(&thread_of(masq)->sig, sig);
+    ret = raise_signal_process(proc, sig);
 
 finish:
-    LOG_SYSCALL(ret, "%ld, %d", pid, sig);
+    LOG_SYSCALL(ret, "%d, %d", pid, sig);
+    return ret;
+}
+
+DEFINE_LINUX_SYSCALL2(tkill, int, tid, int, sig) {
+    emu_process_t* proc = emu_process_active();
+    long ret;
+
+    emu_thread_t* thread = NULL;
+    fibril_mutex_lock(&proc->lock);
+    list_foreach(proc->threads, process_threads_link, emu_thread_t, t) {
+        if (t->tid == tid) {
+            thread = t;
+            break;
+        }
+    }
+    fibril_mutex_unlock(&proc->lock);
+
+    if (thread == NULL) {
+        ret = -ESRCH;
+        goto finish;
+    }
+
+    ret = raise_signal_thread(&thread->sig, sig);
+
+finish:
+    LOG_SYSCALL(ret, "%d, %d", tid, sig);
+    return ret;
+}
+
+DEFINE_LINUX_SYSCALL3(tgkill, int, tgid, int, tid, int, sig) {
+    emu_process_t* proc = emu_process_active();
+    long ret;
+
+    if (tgid != proc->tgid) {
+        ret = -ESRCH;
+        goto finish;
+    }
+
+    emu_thread_t* thread = NULL;
+    fibril_mutex_lock(&proc->lock);
+    list_foreach(proc->threads, process_threads_link, emu_thread_t, t) {
+        if (t->tid == tid) {
+            thread = t;
+            break;
+        }
+    }
+    fibril_mutex_unlock(&proc->lock);
+
+    if (thread == NULL) {
+        ret = -ESRCH;
+        goto finish;
+    }
+
+    ret = raise_signal_thread(&thread->sig, sig);
+
+finish:
+    LOG_SYSCALL(ret, "%d, %d, %d", tgid, tid, sig);
     return ret;
 }

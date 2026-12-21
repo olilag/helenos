@@ -30,6 +30,7 @@
  * @{
  */
 
+#include <fibril_synch.h>
 #include <io/console.h>
 #include <macros.h>
 #include <stdbool.h>
@@ -46,6 +47,7 @@
 
 #define MAX_FILES 16
 
+FIBRIL_MUTEX_INITIALIZE(files_lock);
 static openedfile_t files[MAX_FILES];
 
 static ssize_t read_regular_file(openedfile_t *file, void *buffer, size_t size, masq_t* ctx) {
@@ -93,41 +95,54 @@ static ssize_t write_console(openedfile_t *file, void *buffer, size_t size) {
 }
 
 int openedfile_dup2(int fd1, int fd2) {
+    fibril_mutex_lock(&files_lock);
     if ((fd1 < 0) || (fd1 >= MAX_FILES) || (fd2 < 0) || (fd2 >= MAX_FILES)) {
+        fibril_mutex_unlock(&files_lock);
         return -EBADF;
     }
     // TODO: vfs_put the file if it is not opened anywhere else
     files[fd2] = files[fd1];
+    fibril_mutex_unlock(&files_lock);
     return fd2;
 }
 
 openedfile_t* openedfile_get_by_fd(int fd) {
+    fibril_mutex_lock(&files_lock);
     if ((fd < 0) || (fd >= MAX_FILES)) {
+        fibril_mutex_unlock(&files_lock);
         return NULL;
     }
     openedfile_t *res = &files[fd];
     if (!res->used) {
+        fibril_mutex_unlock(&files_lock);
         return NULL;
     }
+    fibril_mutex_unlock(&files_lock);
     return res;
 }
 
 int openedfile_get_free_fd(openedfile_t **res) {
+    fibril_mutex_lock(&files_lock);
     for (int i = 0; i < MAX_FILES; i++) {
         if (!files[i].used) {
             *res = &files[i];
+            fibril_mutex_unlock(&files_lock);
             return i;
         }
     }
+    fibril_mutex_unlock(&files_lock);
     return -1;
 }
 
 void openedfile_release(int fd) {
+    fibril_mutex_lock(&files_lock);
     if ((fd < 0) || (fd >= MAX_FILES)) {
+        fibril_mutex_unlock(&files_lock);
         return;
     }
 
     files[fd].used = 0;
+    fibril_mutex_unlock(&files_lock);
 }
 
 openedfile_ops_t openedfile_ops[] = {
@@ -146,7 +161,7 @@ openedfile_ops_t openedfile_ops[] = {
         .read = read_regular_file,
         .write = write_regular_file,
     },
-    // FILE_TYPE_CONSOLE
+    // FILE_TYPE_TTY
     {
         .read = read_console,
         .write = write_console,
@@ -284,6 +299,12 @@ errno_t files_init(void) {
 void files_done(void) {
     // TODO: loop over open files and close them
     return;
+}
+
+void tty_wake_all(void) {
+    fibril_mutex_lock(&tty.lock);
+    fibril_condvar_broadcast(&tty.readable);
+    fibril_mutex_unlock(&tty.lock);
 }
 
 /** @}

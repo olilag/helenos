@@ -1,5 +1,5 @@
-#ifndef TTY_H_
-#define TTY_H_
+#ifndef LILO_TTY_H
+#define LILO_TTY_H
 
 #include <abi/arch/masq.h>
 #include <fibril_synch.h>
@@ -55,8 +55,10 @@ void tty_set_size(tty_t* tty, unsigned short cols, unsigned short rows);
 void tty_interrupt(tty_t* tty);
 long tty_wait_readable(tty_t* tty, int64_t timeout_usec, masq_t* ctx);
 bool tty_poll_readable(tty_t* tty);
+void tty_wake_all(void);
 
 ssize_t tty_read(tty_t* tty, void* buf, size_t size, masq_t* ctx);
 ssize_t tty_write(tty_t* tty, const void* buf, size_t size);
 long tty_ioctl(tty_t* tty, unsigned long request, void* argp);
+
 #endif

@@ -12,6 +12,7 @@
 #include "emu_thread.h"
 #include "emu_process.h"
 #include "exit.h"
+#include "futex.h"
 #include "syscalls.h"
 #include "x86_64-linux-generic/asm/unistd_64.h"
 
@@ -51,10 +52,8 @@ void emu_thread_run(emu_thread_t* thread) {
         } else if (id == __NR_rt_sigreturn) {
             sigreturn(ctx);
         } else if (id < 0 || id >= (long) ARRAY_SIZE(handlers) || handlers[id] == NULL) {
-            rc = 1;
-            emu_process_exit_group(rc);
             fprintf(stderr, "Unhandled syscall: %ld\n", id);
-            break;
+            ctx->rax = translate_error_code(-ENOSYS);
         } else {
             assert(!forked || id == __NR_execve);
             ctx->rax = handlers[id](ctx->rdi, ctx->rsi, ctx->rdx, ctx->r10, ctx->r8, ctx->r9, ctx);
@@ -79,7 +78,7 @@ void emu_thread_run(emu_thread_t* thread) {
 void emu_thread_exit(emu_thread_t* thread, int rc, bool clear_tid) {
     if (clear_tid && thread->clear_child_tid != 0) {
         *(volatile int*)thread->clear_child_tid = 0;
-        // futex_wake_addr(thread->clear_child_tid, 1);
+        futex_wake_addr(thread->clear_child_tid, 1);
     }
 
     emu_process_t* proc = emu_process_active();
