@@ -38,10 +38,12 @@ void emu_thread_run(emu_thread_t* thread) {
 
         if (id == __NR_exit) {
             rc = ctx->rdi;
+            print_log(ctx, "linux_syscall_exit(%d) = ?\n", rc);
             emu_thread_exit(thread, rc, true);
             return;
         } else if (id == __NR_exit_group) {
             rc = ctx->rdi;
+            print_log(ctx, "linux_syscall_exit_group(%d) = ?\n", rc);
             emu_process_exit_group(rc);
             break;
         } else if (id == __NR_vfork) {

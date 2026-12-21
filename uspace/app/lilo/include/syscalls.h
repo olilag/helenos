@@ -80,7 +80,7 @@ long translate_error_code(long ret);
 #define DPRINTF(msg, ...) ((void) 0)
 #endif
 
-void print_log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
+void print_log(masq_t* ctx, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
 
 static inline const char* __str_error_name(errno_t e) {
     return str_error_name(e);
@@ -88,12 +88,12 @@ static inline const char* __str_error_name(errno_t e) {
 
 #define LOG_SYSCALL_SUCCESS(ret, msg, ...) \
     if ((long)(ret) >= 0) { \
-        print_log("%s(" msg ") = %ld\n", __FUNCTION__, ##__VA_ARGS__, ret); \
+        print_log(masq, "%s(" msg ") = %ld\n", __FUNCTION__, ##__VA_ARGS__, ret); \
     }
 
 #define LOG_SYSCALL_ERROR(ret, msg, ...) \
     if ((long)(ret) < 0) { \
-        print_log("%s(" msg ") = %ld %s\n", __FUNCTION__, ##__VA_ARGS__, translate_error_code(ret), __str_error_name(-((long)(ret)))); \
+        print_log(masq, "%s(" msg ") = %ld %s\n", __FUNCTION__, ##__VA_ARGS__, translate_error_code(ret), __str_error_name(-((long)(ret)))); \
     }
 
 #define LOG_SYSCALL(ret, msg, ...) \

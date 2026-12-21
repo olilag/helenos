@@ -35,6 +35,7 @@
 
 /* ------------------------- FILE INCLUSION --------------------------------- */
 
+#include <abi/arch/masq.h>
 #include <as.h>
 #include <assert.h>
 #include <elf/elf_mod.h>
@@ -106,19 +107,26 @@ int verbose = 0;
 FIBRIL_MUTEX_INITIALIZE(print_lock);
 FILE* print_file;
 
-void print_log(const char* fmt, ...) {
+void print_log(masq_t* ctx, const char* fmt, ...) {
     if (verbose != 1) {
+        return;
+    }
+
+    if (print_file == NULL) {
         return;
     }
 
     va_list args;
     va_start(args, fmt);
 
-    if (print_file != NULL) {
-        fibril_mutex_lock(&print_lock);
-        vfprintf(print_file, fmt, args);
-        fibril_mutex_unlock(&print_lock);
+    fibril_mutex_lock(&print_lock);
+    emu_process_t* proc = emu_process_active();
+    if (ctx != NULL && proc->nthreads > 1) {
+        emu_thread_t* thread = thread_of(ctx);
+        fprintf(print_file, "[%d]: ", thread->tid);
     }
+    vfprintf(print_file, fmt, args);
+    fibril_mutex_unlock(&print_lock);
 
     va_end(args);
 }
@@ -211,7 +219,7 @@ static int run_prog(int argc, char **argv) {
         printf("Failed loading the executable to the memory\n");
         return err;
     case EOK:
-        print_log("Loaded %s at %p\n", filename, finfo.base);
+        print_log(NULL, "Loaded %s at %p\n", filename, finfo.base);
         break;
     default:
         printf("Error code %d while loading %s\n", err, filename);
