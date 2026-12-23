@@ -53,6 +53,7 @@ DEFINE_LINUX_SYSCALL5(clone, unsigned long, flags, void*, stack, int*, parent_ti
     if (f == NULL) {
         fibril_mutex_lock(&proc->lock);
         list_remove(&child->process_threads_link);
+        proc->nthreads--;
         fibril_mutex_unlock(&proc->lock);
         ret = -ENOMEM;
         goto finish;
