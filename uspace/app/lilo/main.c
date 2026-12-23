@@ -123,7 +123,7 @@ void print_log(masq_t* ctx, const char* fmt, ...) {
     emu_process_t* proc = emu_process_active();
     if (ctx != NULL && proc->nthreads > 1) {
         emu_thread_t* thread = thread_of(ctx);
-        fprintf(print_file, "[%d]: ", thread->tid);
+        fprintf(print_file, "[tid %d] ", thread->tid);
     }
     vfprintf(print_file, fmt, args);
     fibril_mutex_unlock(&print_lock);
