@@ -51,6 +51,7 @@
 #include <stdlib.h>
 #include <str.h>
 #include <str_error.h>
+#include <task.h>
 
 #include "emu_process.h"
 #include "emu_thread.h"
@@ -227,7 +228,7 @@ static int run_prog(int argc, char **argv) {
     }
 
     fibril_enable_multithreaded();
-    int main_tid = 2;
+    int main_tid = task_get_id();
     emu_process_init(main_tid);
 
     err = files_init();
