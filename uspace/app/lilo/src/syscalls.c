@@ -505,7 +505,7 @@ DEFINE_LINUX_SYSCALL3(sched_getaffinity, long, pid, size_t, cpusetsize, unsigned
     stats_cpu_t* cpu_data = stats_get_cpus(&cpu_count);
     if (cpu_data == NULL) {
         ret = -EINVAL;
-        goto finish;
+        goto finish_log;
     }
 
     size_t highest_cpu = 0;
@@ -537,6 +537,7 @@ DEFINE_LINUX_SYSCALL3(sched_getaffinity, long, pid, size_t, cpusetsize, unsigned
 
 finish:
     free(cpu_data);
+finish_log:
     LOG_SYSCALL(ret, "%ld, %lu, %p", pid, cpusetsize, mask);
     return ret;
 }
