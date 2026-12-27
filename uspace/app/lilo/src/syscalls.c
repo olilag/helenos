@@ -95,47 +95,37 @@ const struct utsname my_utsname = {
 };
 
 #undef __entry
-#define __entry(name, linux_num) name,
+#define __entry(name, linux_num) [name] = linux_num,
 
-static const int err_num[] = {
-#include "errno_map.in"
-};
-
-#undef __entry
-#define __entry(name, linux_num) linux_num,
-
-static const int err_map[] = {
+static const int err_map[180] = {
 #include "errno_map.in"
 };
 
 /* ------------------------- PUBLIC FUNCTION DEFINITIONS -------------------- */
-
-static int find_errno(int e) {
-    int len = sizeof(err_num) / sizeof(errno_t);
-
-    for (int i = 0; i < len; i++) {
-        if (err_num[i] == e) {
-            return i;
-        }
-    }
-
-    return -1;
-}
 
 long translate_error_code(long ret) {
     if (ret >= 0) {
         return ret;
     }
 
-    int idx = find_errno(-ret);
-    if (idx == -1) {
-        // unknown error code
-        DPRINTF("unknown error code %lu\n", -ret);
-        assert(false);
-        return -131;
+    int idx = -ret;
+    int len = sizeof(err_map) / sizeof(int);
+    if (idx >= len) {
+        goto unknown;
     }
+
     int linux_err = err_map[idx];
+    if (linux_err == 0) {
+        goto unknown;
+    }
+
     return -linux_err;
+
+unknown:
+    // unknown error code
+    DPRINTF("unknown error code %lu\n", -ret);
+    assert(false);
+    return -131;
 }
 
 DEFINE_LINUX_SYSCALL0(geteuid) {
