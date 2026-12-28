@@ -516,12 +516,6 @@ long tty_ioctl(tty_t* tty, unsigned long request, void* argp) {
     return ret;
 }
 
-void tty_interrupt(tty_t* tty) {
-    fibril_mutex_lock(&tty->lock);
-    fibril_condvar_broadcast(&tty->readable);
-    fibril_mutex_unlock(&tty->lock);
-}
-
 static bool tty_poll_ready_locked(tty_t* tty) {
     if (tty->termios.c_lflag & ICANON) {
         return tty->lines_count > 0;
@@ -555,11 +549,4 @@ long tty_wait_readable(tty_t* tty, int64_t timeout_usec, masq_t* ctx) {
     }
     fibril_mutex_unlock(&tty->lock);
     return ret;
-}
-
-bool tty_poll_readable(tty_t* tty) {
-    fibril_mutex_lock(&tty->lock);
-    bool ready = tty_poll_ready_locked(tty);
-    fibril_mutex_unlock(&tty->lock);
-    return ready;
 }
