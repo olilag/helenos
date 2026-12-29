@@ -144,12 +144,6 @@ DEFINE_LINUX_SYSCALL3(getdents64, unsigned int, fd, uint8_t*, buf, size_t, count
         vfs_put(child_fd);
     }
 
-    // for (uint8_t* ptr = buf; ptr < buf + byte;) {
-    //     struct linux_dirent64* dirent = (struct linux_dirent64*)ptr;
-    //     printf("{d_ino=%ld, d_off=%lu, d_reclen=%u, d_type=%u, d_name=%s}\n", dirent->d_ino, dirent->d_off, dirent->d_reclen, dirent->d_type, dirent->d_name);
-    //     ptr += dirent->d_reclen;
-    // }
-
 success:
     ret = byte;
     file->vfs.position = dirp.pos;
