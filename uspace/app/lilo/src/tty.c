@@ -526,14 +526,25 @@ static bool tty_poll_ready_locked(tty_t* tty) {
     return tty->ready_count >= amt;
 }
 
-long tty_wait_readable(tty_t* tty, int64_t timeout_usec, masq_t* ctx) {
+errno_t tty_wait_readable(tty_t* tty, int64_t timeout_usec, masq_t* ctx) {
+    errno_t ret = 0;
+
+    if (timeout_usec == 0) {
+        fibril_yield();
+    }
+
     usec_t deadline = (timeout_usec >= 0) ? now_usec() + timeout_usec : 0;
     long ret = 0;
 
     fibril_mutex_lock(&tty->lock);
     while (!tty_poll_ready_locked(tty)) {
+        if (timeout_usec == 0) {
+            ret = ETIMEOUT;
+            break;
+        }
+
         if (tty->ops->interrupted != NULL && tty->ops->interrupted(tty->arg, ctx)) {
-            ret = -EINTR;
+            ret = EINTR;
             break;
         }
         if (timeout_usec < 0) {
@@ -541,7 +552,7 @@ long tty_wait_readable(tty_t* tty, int64_t timeout_usec, masq_t* ctx) {
         } else {
             usec_t now = now_usec();
             if (now >= deadline) {
-                ret = -ETIMEOUT;
+                ret = ETIMEOUT;
                 break;
             }
             fibril_condvar_wait_timeout(&tty->readable, &tty->lock, deadline - now);

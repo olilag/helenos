@@ -52,7 +52,7 @@ typedef struct {
 void tty_init(tty_t* tty, const tty_ops_t* ops, void* arg);
 void tty_receive(tty_t* tty, const char* buf, size_t size);
 void tty_set_size(tty_t* tty, unsigned short cols, unsigned short rows);
-long tty_wait_readable(tty_t* tty, int64_t timeout_usec, masq_t* ctx);
+errno_t tty_wait_readable(tty_t* tty, int64_t timeout_usec, masq_t* ctx);
 void tty_interrupt(tty_t* tty);
 
 ssize_t tty_read(tty_t* tty, void* buf, size_t size, masq_t* ctx);

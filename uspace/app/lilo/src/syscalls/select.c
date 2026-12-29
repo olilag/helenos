@@ -68,21 +68,21 @@ static long do_select(int nfds, unsigned long* readfds, unsigned long* writefds,
             ret = signal_sleep(&thread_of(masq)->sig, &end);
         }
     } else {
-        long w = tty_wait_readable(tty, timeout_usec, masq);
+        errno_t w = tty_wait_readable(tty, timeout_usec, masq);
         if (w == 0) {
             ret = 1;
-        } else if (w == -ETIMEOUT) {
+        } else if (w == ETIMEOUT) {
             readfds[0] &= ~1UL;
             ret = 0;
         } else {
-            ret = w;  /* -EINTR */
+            ret = -w;  /* EINTR */
         }
         if (ret >= 0 && exceptfds != NULL) {
             exceptfds[0] &= ~1UL;
         }
     }
 
-    // mask is restored in check_signal() in main
+    // mask is restored in signal_handle_pending() in thread loop
     return ret;
 }
 
