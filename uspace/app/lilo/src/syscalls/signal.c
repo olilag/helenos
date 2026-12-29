@@ -39,7 +39,7 @@ DEFINE_LINUX_SYSCALL2(kill, int, pid, int, sig) {
         goto finish;
     }
 
-    ret = raise_signal_process(proc, sig);
+    ret = signal_raise_process(proc, sig);
 
 finish:
     LOG_SYSCALL(ret, "%d, %d", pid, sig);
@@ -65,7 +65,7 @@ DEFINE_LINUX_SYSCALL2(tkill, int, tid, int, sig) {
         goto finish;
     }
 
-    ret = raise_signal_thread(&thread->sig, sig);
+    ret = signal_raise_thread(&thread->sig, sig);
 
 finish:
     LOG_SYSCALL(ret, "%d, %d", tid, sig);
@@ -96,7 +96,7 @@ DEFINE_LINUX_SYSCALL3(tgkill, int, tgid, int, tid, int, sig) {
         goto finish;
     }
 
-    ret = raise_signal_thread(&thread->sig, sig);
+    ret = signal_raise_thread(&thread->sig, sig);
 
 finish:
     LOG_SYSCALL(ret, "%d, %d, %d", tgid, tid, sig);

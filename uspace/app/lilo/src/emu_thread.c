@@ -71,7 +71,7 @@ void emu_thread_run(emu_thread_t* thread) {
         if (emu_rc() != -1) {
             break;
         }
-        check_signal(ctx);
+        signal_handle_pending(ctx);
     }
 
     emu_thread_exit(thread, 0, false);

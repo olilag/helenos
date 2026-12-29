@@ -29,10 +29,10 @@ long sigaction(int sig, const struct sigaction* act, struct sigaction* oldact);
 long sigprocmask(emu_sigstate_t* st, int how, const sigset_t* set, sigset_t* oldset);
 void sigreturn(masq_t *ctx);
 
-long raise_signal_process(emu_process_t* proc, int sig);
-long raise_signal_thread(emu_sigstate_t* st, int sig);
+long signal_raise_process(emu_process_t* proc, int sig);
+long signal_raise_thread(emu_sigstate_t* st, int sig);
 
-void check_signal(masq_t* ctx);
+void signal_handle_pending(masq_t* ctx);
 bool signal_interrupts(emu_sigstate_t* st);
 long signal_sleep(emu_sigstate_t* st, const struct timespec* deadline);
 void signal_set_temp_mask(emu_sigstate_t* st, sigset_t mask);

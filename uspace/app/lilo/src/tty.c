@@ -380,7 +380,7 @@ ssize_t tty_read(tty_t* tty, void* buf, size_t size, masq_t* ctx) {
     }
 
     if (tty->termios.c_lflag & ICANON) {
-        size_t *len = &tty->line_lens[tty->lines_head];
+        size_t* len = &tty->line_lens[tty->lines_head];
         n = min(*len, size);
         ready_pop(tty, buf, n);
 

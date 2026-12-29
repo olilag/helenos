@@ -119,7 +119,7 @@ long sigprocmask(emu_sigstate_t* st, int how, const sigset_t* set, sigset_t* old
     return EOK;
 }
 
-long raise_signal_process(emu_process_t* proc, int sig) {
+long signal_raise_process(emu_process_t* proc, int sig) {
     if (!sig_in_range(sig)) {
         return -EINVAL;
     }
@@ -134,7 +134,7 @@ long raise_signal_process(emu_process_t* proc, int sig) {
     return EOK;
 }
 
-long raise_signal_thread(emu_sigstate_t* st, int sig) {
+long signal_raise_thread(emu_sigstate_t* st, int sig) {
     if (!sig_in_range(sig)) {
         return -EINVAL;
     }
@@ -220,7 +220,7 @@ static bool deliver_signal(masq_t* ctx, emu_sigstate_t* st, int sig) {
     return true;
 }
 
-void check_signal(masq_t* ctx) {
+void signal_handle_pending(masq_t* ctx) {
     emu_process_t* proc = emu_process_active();
     emu_sigstate_t* st = &thread_of(ctx)->sig;
 
