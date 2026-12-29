@@ -249,7 +249,7 @@ static void tty_flush(void* arg) {
 
 static void tty_signal(void* arg, int sig) {
     emu_process_t* proc = emu_process_active();
-    signal_raise_process(proc, sig);
+    signal_raise_process(proc, sig, false);
 }
 
 static bool tty_interrupted(void* arg, masq_t* ctx) {

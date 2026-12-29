@@ -302,9 +302,7 @@ void files_done(void) {
 }
 
 void tty_wake_all(void) {
-    fibril_mutex_lock(&tty.lock);
-    fibril_condvar_broadcast(&tty.readable);
-    fibril_mutex_unlock(&tty.lock);
+    tty_interrupt(&tty);
 }
 
 /** @}

@@ -39,7 +39,7 @@ DEFINE_LINUX_SYSCALL2(kill, int, pid, int, sig) {
         goto finish;
     }
 
-    ret = signal_raise_process(proc, sig);
+    ret = signal_raise_process(proc, sig, true);
 
 finish:
     LOG_SYSCALL(ret, "%d, %d", pid, sig);

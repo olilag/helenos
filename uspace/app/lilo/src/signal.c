@@ -17,6 +17,7 @@
 #include "exit.h"
 #include "futex.h"
 #include "signal.h"
+#include "tty.h"
 
 static void default_sa_handler(int sig) {
     switch (sig) {
@@ -119,17 +120,24 @@ long sigprocmask(emu_sigstate_t* st, int how, const sigset_t* set, sigset_t* old
     return EOK;
 }
 
-long signal_raise_process(emu_process_t* proc, int sig) {
+static void raise_signal(emu_process_t* proc, atomic_uint_fast64_t* pending, int sig, bool interrupt_tty) {
+    fibril_mutex_lock(&proc->signal_lock);
+    atomic_fetch_or(pending, SIGBIT(sig));
+    fibril_condvar_broadcast(&proc->signal_cv);
+    fibril_mutex_unlock(&proc->signal_lock);
+
+    if (interrupt_tty) {
+        tty_wake_all();
+    }
+    futex_kick_all();
+}
+
+long signal_raise_process(emu_process_t* proc, int sig, bool interrupt_tty) {
     if (!sig_in_range(sig)) {
         return -EINVAL;
     }
 
-    fibril_mutex_lock(&proc->signal_lock);
-    atomic_fetch_or(&proc->signal_pending, SIGBIT(sig));
-    fibril_condvar_broadcast(&proc->signal_cv);
-    fibril_mutex_unlock(&proc->signal_lock);
-
-    futex_kick_all();
+    raise_signal(proc, &proc->signal_pending, sig, interrupt_tty);
 
     return EOK;
 }
@@ -140,13 +148,7 @@ long signal_raise_thread(emu_sigstate_t* st, int sig) {
     }
 
     emu_process_t* proc = emu_process_active();
-
-    fibril_mutex_lock(&proc->signal_lock);
-    atomic_fetch_or(&st->pending, SIGBIT(sig));
-    fibril_condvar_broadcast(&proc->signal_cv);
-    fibril_mutex_unlock(&proc->signal_lock);
-
-    futex_kick_all();
+    raise_signal(proc, &st->pending, sig, true);
 
     return EOK;
 }

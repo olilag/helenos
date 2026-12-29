@@ -550,3 +550,9 @@ long tty_wait_readable(tty_t* tty, int64_t timeout_usec, masq_t* ctx) {
     fibril_mutex_unlock(&tty->lock);
     return ret;
 }
+
+void tty_interrupt(tty_t* tty) {
+    fibril_mutex_lock(&tty->lock);
+    fibril_condvar_broadcast(&tty->readable);
+    fibril_mutex_unlock(&tty->lock);
+}
