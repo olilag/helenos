@@ -42,7 +42,7 @@ static bool sig_in_range(int sig) {
 
 static uint64_t deliverable(emu_sigstate_t* st) {
     emu_process_t* proc = emu_process_active();
-    return (atomic_load(&st->pending) | atomic_load(&proc->signal_pending)) & ~atomic_load(&st->mask);
+    return (atomic_load(&st->pending) | atomic_load(&proc->signal_pending)) & ~st->mask;
 }
 
 long sigaction(int sig, const struct sigaction* act, struct sigaction* oldact) {
@@ -83,39 +83,33 @@ long sigaction(int sig, const struct sigaction* act, struct sigaction* oldact) {
     return 0;
 }
 
-#define SIGBIT(s)    (UINT64_C(1) << ((s) - 1))
-#define UNBLOCKABLE  (SIGBIT(SIGKILL) | SIGBIT(SIGSTOP))
+#define SIGBIT(s) (UINT64_C(1) << ((s) - 1))
+#define UNBLOCKABLE (SIGBIT(SIGKILL) | SIGBIT(SIGSTOP))
 
 long sigprocmask(emu_sigstate_t* st, int how, const sigset_t* set, sigset_t* oldset) {
-    emu_process_t* proc = emu_process_active();
-    fibril_mutex_lock(&proc->signal_lock);
-
     if (oldset != NULL) {
-        *oldset = atomic_load(&st->mask);
+        *oldset = st->mask;
     }
 
     if (set != NULL) {
         switch (how) {
         case SIG_BLOCK: {
-            sigset_t m = atomic_load(&st->mask) | (*set & ~UNBLOCKABLE);
-            atomic_store(&st->mask, m);
+            sigset_t m = st->mask | (*set & ~UNBLOCKABLE);
+            st->mask = m;
             break;
         }
         case SIG_UNBLOCK: {
-            sigset_t m = atomic_load(&st->mask) & ~*set;
-            atomic_store(&st->mask, m);
+            sigset_t m = st->mask & ~*set;
+            st->mask = m;
             break;
         }
         case SIG_SETMASK:
-            atomic_store(&st->mask, *set & ~UNBLOCKABLE);
+            st->mask = *set & ~UNBLOCKABLE;
             break;
         default:
-            fibril_mutex_unlock(&proc->signal_lock);
             return -EINVAL;
         }
     }
-
-    fibril_mutex_unlock(&proc->signal_lock);
 
     return EOK;
 }
@@ -183,15 +177,13 @@ static bool deliver_signal(masq_t* ctx, emu_sigstate_t* st, int sig) {
         return false;
     }
 
-    fibril_mutex_lock(&proc->signal_lock);
-    sigset_t old_mask = st->restore_saved_mask ? st->saved_mask : atomic_load(&st->mask);
+    sigset_t old_mask = st->restore_saved_mask ? st->saved_mask : st->mask;
     st->restore_saved_mask = false;
-    sigset_t m = atomic_load(&st->mask) | sa.sa_mask;
+    sigset_t m = st->mask | sa.sa_mask;
     if (!(sa.sa_flags & SA_NODEFER)) {
         m |= SIGBIT(sig);
     }
-    atomic_store(&st->mask, m & ~UNBLOCKABLE);
-    fibril_mutex_unlock(&proc->signal_lock);
+    st->mask = m & ~UNBLOCKABLE;
 
     uintptr_t sp = ctx->rsp - 128;              /* red zone */
     sp = (sp - 512) & ~(uintptr_t) 63;
@@ -248,14 +240,11 @@ void signal_handle_pending(masq_t* ctx) {
 }
 
 void sigreturn(masq_t* ctx) {
-    emu_process_t* proc = emu_process_active();
     emu_sigstate_t* st = &thread_of(ctx)->sig;
     struct ucontext* uc = (void*)ctx->rsp;    /* restorer's rsp */
     struct sigcontext* sc = &uc->uc_mcontext;
 
-    fibril_mutex_lock(&proc->signal_lock);
-    atomic_store(&st->mask, uc->uc_sigmask & ~UNBLOCKABLE);
-    fibril_mutex_unlock(&proc->signal_lock);
+    st->mask = uc->uc_sigmask & ~UNBLOCKABLE;
 
     #define RESTORE(r) ctx->r = sc->r;
     FOR_REGS(RESTORE)
@@ -266,12 +255,11 @@ void sigreturn(masq_t* ctx) {
     }
 }
 
-static bool signal_interrupts_locked(emu_sigstate_t* st) {
+static bool signal_interrupts_locked(emu_process_t* proc, emu_sigstate_t* st) {
     if (emu_rc() != -1) {
         return true;
     }
 
-    emu_process_t* proc = emu_process_active();
     bool result = false;
     uint64_t ready = deliverable(st);
     for (; ready != 0; ready &= ready - 1) {
@@ -292,7 +280,7 @@ static bool signal_interrupts_locked(emu_sigstate_t* st) {
 bool signal_interrupts(emu_sigstate_t* st) {
     emu_process_t* proc = emu_process_active();
     fibril_mutex_lock(&proc->signal_lock);
-    bool result = signal_interrupts_locked(st);
+    bool result = signal_interrupts_locked(proc, st);
     fibril_mutex_unlock(&proc->signal_lock);
     return result;
 }
@@ -303,7 +291,7 @@ long signal_sleep(emu_sigstate_t* st, const struct timespec* deadline) {
     fibril_mutex_lock(&proc->signal_lock);
 
     while (true) {
-        if (signal_interrupts_locked(st)) {
+        if (signal_interrupts_locked(proc, st)) {
             ret = -EINTR;
             break;
         }
@@ -327,25 +315,19 @@ long signal_sleep(emu_sigstate_t* st, const struct timespec* deadline) {
 }
 
 void signal_set_temp_mask(emu_sigstate_t* st, sigset_t mask) {
-    emu_process_t* proc = emu_process_active();
-    fibril_mutex_lock(&proc->signal_lock);
-    st->saved_mask = atomic_load(&st->mask);
+    st->saved_mask = st->mask;
     st->restore_saved_mask = true;
-    atomic_store(&st->mask, mask & ~UNBLOCKABLE);
-    fibril_mutex_unlock(&proc->signal_lock);
+    st->mask = mask & ~UNBLOCKABLE;
 }
 
 void signal_restore_mask(emu_sigstate_t* st) {
-    emu_process_t* proc = emu_process_active();
-    fibril_mutex_lock(&proc->signal_lock);
     if (st->restore_saved_mask) {
-        atomic_store(&st->mask, st->saved_mask);
+        st->mask = st->saved_mask;
         st->restore_saved_mask = false;
     }
-    fibril_mutex_unlock(&proc->signal_lock);
 }
 
 void signal_thread_init(emu_sigstate_t* child, emu_sigstate_t* parent) {
-    uint64_t mask = atomic_load(&parent->mask);
-    atomic_store(&child->mask, mask);
+    uint64_t mask = parent->mask;
+    child->mask = mask;
 }

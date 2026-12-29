@@ -19,10 +19,10 @@ typedef struct {
 } emu_sigaction_t;
 
 typedef struct {
-    atomic_uint_fast64_t mask;      /* written by owner under signal_lock, read lock-free by others */
+    sigset_t mask;                  /* accessed only by owning thread */
     atomic_uint_fast64_t pending;   /* thread-directed (tgkill) */
     sigset_t saved_mask;            /* temp mask, owner only */
-    bool restore_saved_mask;
+    bool restore_saved_mask;        /* accessed only by owning thread */
 } emu_sigstate_t;
 
 long sigaction(int sig, const struct sigaction* act, struct sigaction* oldact);
