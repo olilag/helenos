@@ -65,7 +65,7 @@ long futex_wait(emu_sigstate_t* st, uint32_t* uaddr, uint32_t val, const struct 
             ret = -EINTR;
             break;
         }
-        if (!rel) {
+        if (rel == NULL) {
             fibril_condvar_wait(&w.cv, &futex_lock);
         } else {
             struct timespec now;
