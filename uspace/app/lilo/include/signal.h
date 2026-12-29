@@ -36,7 +36,6 @@ void signal_handle_pending(masq_t* ctx);
 bool signal_interrupts(emu_sigstate_t* st);
 long signal_sleep(emu_sigstate_t* st, const struct timespec* deadline);
 void signal_set_temp_mask(emu_sigstate_t* st, sigset_t mask);
-void signal_restore_mask(emu_sigstate_t* st);
 void signal_thread_init(emu_sigstate_t* child, emu_sigstate_t* parent);
 
 #endif

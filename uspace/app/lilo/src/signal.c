@@ -214,6 +214,13 @@ static bool deliver_signal(masq_t* ctx, emu_sigstate_t* st, int sig) {
     return true;
 }
 
+static void signal_restore_mask(emu_sigstate_t* st) {
+    if (st->restore_saved_mask) {
+        st->mask = st->saved_mask;
+        st->restore_saved_mask = false;
+    }
+}
+
 void signal_handle_pending(masq_t* ctx) {
     emu_process_t* proc = emu_process_active();
     emu_sigstate_t* st = &thread_of(ctx)->sig;
@@ -236,6 +243,8 @@ void signal_handle_pending(masq_t* ctx) {
             break;
         }
     }
+
+    // restore original mask, if no handler ran (for pselect6)
     signal_restore_mask(st);
 }
 
@@ -318,13 +327,6 @@ void signal_set_temp_mask(emu_sigstate_t* st, sigset_t mask) {
     st->saved_mask = st->mask;
     st->restore_saved_mask = true;
     st->mask = mask & ~UNBLOCKABLE;
-}
-
-void signal_restore_mask(emu_sigstate_t* st) {
-    if (st->restore_saved_mask) {
-        st->mask = st->saved_mask;
-        st->restore_saved_mask = false;
-    }
 }
 
 void signal_thread_init(emu_sigstate_t* child, emu_sigstate_t* parent) {
