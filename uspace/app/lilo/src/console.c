@@ -164,10 +164,6 @@ static size_t kbd_event_to_bytes(const kbd_event_t* ev, char* buf, size_t size) 
 }
 
 static void handle_key(tty_t* tty, const kbd_event_t* kev) {
-    if (kev->type != KEY_PRESS) {
-        return;
-    }
-
     char bytes[KBD_BYTES_MAX];
     size_t n = kbd_event_to_bytes(kev, bytes, sizeof(bytes));
     if (n > 0) {
