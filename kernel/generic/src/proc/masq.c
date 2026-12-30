@@ -1,4 +1,5 @@
 #include <abi/arch/masq.h>
+#include <arch/fpu_context.h>
 #include <errno.h>
 #include <mem.h>
 #include <mm/slab.h>
@@ -71,7 +72,7 @@ static void masq2istate(masq_t *m, istate_t *istate){
 sysarg_t sys_masq(uspace_ptr(masq_t) masq) {
 	masq_t *thread_masq = masq_get(THREAD);
 	if (thread_masq == NULL) {
-	    return ENOMEM;
+		return ENOMEM;
 	}
 	const errno_t cr = copy_from_uspace(thread_masq, masq, sizeof(masq_t));
 	if (cr != EOK) {
@@ -81,14 +82,16 @@ sysarg_t sys_masq(uspace_ptr(masq_t) masq) {
 	// function returns some nonsense
 	istate_t *istate = (void*)THREAD->arch.kstack_rsp;
 	THREAD->is_masq = true;
-	masq2istate(THREAD->masq, istate);
-	THREAD->masq->reserved = masq;
+	masq2istate(thread_masq, istate);
+	thread_masq->reserved = masq;
 	istate->error_word = 0x1;
 #ifdef CONFIG_FPU
 #ifdef CONFIG_FPU_LAZY
 	irq_spinlock_lock(&CPU->fpu_lock, true);
 #endif
-	memcpy(THREAD->masq->fpu, THREAD->fpu_context.fpu, sizeof(THREAD->masq->fpu));
+	fpu_context_t tmp = THREAD->fpu_context;
+	memcpy(THREAD->fpu_context.fpu, thread_masq->fpu, sizeof(thread_masq->fpu));
+	memcpy(thread_masq->fpu, tmp.fpu, sizeof(thread_masq->fpu));
 #ifdef CONFIG_FPU_LAZY
 	irq_spinlock_unlock(&CPU->fpu_lock, true);
 #endif
@@ -124,7 +127,9 @@ sysarg_t thread_unmasq(thread_t *thread) {
 #ifdef CONFIG_FPU_LAZY
 	irq_spinlock_lock(&CPU->fpu_lock, true);
 #endif
-	memcpy(THREAD->fpu_context.fpu, THREAD->masq->fpu, sizeof(THREAD->masq->fpu));
+	fpu_context_t tmp = thread->fpu_context;
+	memcpy(thread->fpu_context.fpu, thread->masq->fpu, sizeof(thread->masq->fpu));
+	memcpy(thread->masq->fpu, tmp.fpu, sizeof(thread->masq->fpu));
 #ifdef CONFIG_FPU_LAZY
 	irq_spinlock_unlock(&CPU->fpu_lock, true);
 #endif
@@ -133,7 +138,7 @@ sysarg_t thread_unmasq(thread_t *thread) {
 	// Although we handle this correctly here, nasty things can still happen.
 	// The copy may fail only in case of invalid masq state in which case the
 	// return value to the userspace may be whatever...
-	if(rc != EOK) {
+	if (rc != EOK) {
 		return rc;
 	}
 	thread->is_masq = false;
