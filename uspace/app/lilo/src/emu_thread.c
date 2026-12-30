@@ -32,8 +32,7 @@ void emu_thread_run(emu_thread_t* thread) {
     bool forked = false;
     masq_t backup_context;
 
-    int rc;
-    while ((rc = emu_rc()) == -1) {
+    while (emu_rc() == EMU_CONTINUE) {
         errno_t err = masq(ctx);
         if (err != EOK) {
             fprintf(stderr, "tid %d: masq failed %s (%s)\n", thread->tid, str_error_name(err), str_error(err));
@@ -44,12 +43,12 @@ void emu_thread_run(emu_thread_t* thread) {
         const long id = ctx->rax;
 
         if (id == __NR_exit) {
-            rc = ctx->rdi;
+            int rc = ctx->rdi;
             print_log(ctx, "linux_syscall_exit(%d) = ?\n", rc);
             emu_thread_exit(thread, rc, true);
             return;
         } else if (id == __NR_exit_group) {
-            rc = ctx->rdi;
+            int rc = ctx->rdi;
             print_log(ctx, "linux_syscall_exit_group(%d) = ?\n", rc);
             emu_process_exit_group(rc);
             break;
@@ -75,7 +74,7 @@ void emu_thread_run(emu_thread_t* thread) {
             }
         }
 
-        if (emu_rc() != -1) {
+        if (emu_rc() != EMU_CONTINUE) {
             break;
         }
         signal_handle_pending(ctx);
@@ -94,7 +93,7 @@ void emu_thread_exit(emu_thread_t* thread, int rc, bool clear_tid) {
     fibril_mutex_lock(&proc->lock);
     list_remove(&thread->process_threads_link);
     if (--proc->nthreads == 0) {
-        if (emu_rc() == -1) {
+        if (emu_rc() == EMU_CONTINUE) {
             emu_exit_try(rc);   /* last thread ended the process */
         }
         fibril_condvar_broadcast(&proc->all_done);

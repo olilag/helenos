@@ -265,7 +265,7 @@ void sigreturn(masq_t* ctx) {
 }
 
 static bool signal_interrupts_locked(emu_process_t* proc, emu_sigstate_t* st) {
-    if (emu_rc() != -1) {
+    if (emu_rc() != EMU_CONTINUE) {
         return true;
     }
 

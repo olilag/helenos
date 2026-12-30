@@ -534,7 +534,6 @@ errno_t tty_wait_readable(tty_t* tty, int64_t timeout_usec, masq_t* ctx) {
     }
 
     usec_t deadline = (timeout_usec >= 0) ? now_usec() + timeout_usec : 0;
-    long ret = 0;
 
     fibril_mutex_lock(&tty->lock);
     while (!tty_poll_ready_locked(tty)) {

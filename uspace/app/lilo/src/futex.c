@@ -61,7 +61,7 @@ long futex_wait(emu_sigstate_t* st, uint32_t* uaddr, uint32_t val, const struct 
     list_append(&w.link, &waiters);
 
     while (!w.woken) {
-        if (emu_rc() != -1 || signal_interrupts(st)) {
+        if (emu_rc() != EMU_CONTINUE || signal_interrupts(st)) {
             ret = -EINTR;
             break;
         }

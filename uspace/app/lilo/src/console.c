@@ -193,7 +193,7 @@ static errno_t console_reader(void* arg) {
     tty_t* tty = arg;
 
     int rc;
-    while ((rc = emu_rc()) == -1) {
+    while ((rc = emu_rc()) == EMU_CONTINUE) {
         cons_event_t cev;
 
         if (console_get_event(m_console, &cev) != EOK) {

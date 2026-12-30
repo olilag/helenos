@@ -273,7 +273,7 @@ static int run_prog(int argc, char **argv) {
     fibril_mutex_lock(&proc->lock);
     while (proc->nthreads > 0) {
         errno_t e = fibril_condvar_wait_timeout(&proc->all_done, &proc->lock, 500000);
-        if (e == ETIMEOUT && emu_rc() != -1) {
+        if (e == ETIMEOUT && emu_rc() != EMU_CONTINUE) {
             break;
         }
     }
