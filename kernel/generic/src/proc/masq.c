@@ -138,6 +138,7 @@ sysarg_t thread_unmasq(thread_t *thread) {
 	// Although we handle this correctly here, nasty things can still happen.
 	// The copy may fail only in case of invalid masq state in which case the
 	// return value to the userspace may be whatever...
+	istate->rax = rc;   /* error_word == 1 will overwrite rax with istate->rax */
 	if (rc != EOK) {
 		return rc;
 	}
