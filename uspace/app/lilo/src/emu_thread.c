@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <str_error.h>
 
 #include "emu_thread.h"
 #include "emu_process.h"
@@ -33,7 +34,13 @@ void emu_thread_run(emu_thread_t* thread) {
 
     int rc;
     while ((rc = emu_rc()) == -1) {
-        masq(ctx);
+        errno_t err = masq(ctx);
+        if (err != EOK) {
+            fprintf(stderr, "tid %d: masq failed %s (%s)\n", thread->tid, str_error_name(err), str_error(err));
+            emu_thread_exit(thread, err, true);
+            return;
+        }
+
         const long id = ctx->rax;
 
         if (id == __NR_exit) {
