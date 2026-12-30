@@ -11,7 +11,7 @@ DEFINE_LINUX_SYSCALL5(clone, unsigned long, flags, void*, stack, int*, parent_ti
     const int req = CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_SIGHAND | CLONE_THREAD | CLONE_SYSVSEM;
     emu_process_t* proc = emu_process_active();
 
-    if ((flags & req) != req) {
+    if ((flags & req) != req || stack == NULL) {
         ret = -ENOSYS;
         goto finish;
     }
@@ -25,9 +25,7 @@ DEFINE_LINUX_SYSCALL5(clone, unsigned long, flags, void*, stack, int*, parent_ti
 
     child->ctx = *masq;                 /* rcx = resume rip, so the child continues after the syscall */
     child->ctx.rax = 0;
-    if (stack != 0) {
-        child->ctx.rsp = (uint64_t)stack;
-    }
+    child->ctx.rsp = (uint64_t)stack;
     if (flags & CLONE_SETTLS) {
         child->ctx.fsbase = tls;
     }
