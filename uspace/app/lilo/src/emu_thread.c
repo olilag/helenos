@@ -58,6 +58,9 @@ void emu_thread_run(emu_thread_t* thread) {
             // For now return 0. The child should run first
             ctx->rax = 0;
         } else if (id == __NR_rt_sigreturn) {
+            /* this will restore ctx to state before signal_handle_pending at the end of this loop,
+             * don't modify ctx after sigreturn
+             */
             sigreturn(ctx);
         } else if (id < 0 || id >= (long) ARRAY_SIZE(handlers) || handlers[id] == NULL) {
             fprintf(stderr, "Unhandled syscall: %ld\n", id);

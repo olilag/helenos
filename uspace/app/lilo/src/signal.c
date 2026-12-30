@@ -178,6 +178,7 @@ static bool deliver_signal(masq_t* ctx, emu_sigstate_t* st, int sig) {
     }
 
     sigset_t old_mask = st->restore_saved_mask ? st->saved_mask : st->mask;
+    /* original mask will be restored in sigreturn */
     st->restore_saved_mask = false;
     sigset_t m = st->mask | sa.sa_mask;
     if (!(sa.sa_flags & SA_NODEFER)) {
@@ -244,7 +245,7 @@ void signal_handle_pending(masq_t* ctx) {
         }
     }
 
-    // restore original mask, if no handler ran (for pselect6)
+    /* restore original mask, if no handler ran (for pselect6) */
     signal_restore_mask(st);
 }
 
@@ -253,6 +254,7 @@ void sigreturn(masq_t* ctx) {
     struct ucontext* uc = (void*)ctx->rsp;    /* restorer's rsp */
     struct sigcontext* sc = &uc->uc_mcontext;
 
+    /* restore mask from context */
     st->mask = uc->uc_sigmask & ~UNBLOCKABLE;
 
     #define RESTORE(r) ctx->r = sc->r;

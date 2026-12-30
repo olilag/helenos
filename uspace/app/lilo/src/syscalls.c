@@ -122,7 +122,7 @@ long translate_error_code(long ret) {
     return -linux_err;
 
 unknown:
-    // unknown error code
+    /* unknown error code */
     DPRINTF("unknown error code %lu\n", -ret);
     assert(false);
     return -131;
