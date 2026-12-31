@@ -31,16 +31,6 @@ DEFINE_LINUX_SYSCALL5(clone, unsigned long, flags, void*, stack, int*, parent_ti
     }
     signal_thread_init(&child->sig, &parent->sig);
 
-    if (flags & CLONE_PARENT_SETTID) {
-        *parent_tid = child->tid;
-    }
-    if (flags & CLONE_CHILD_SETTID) {
-        *child_tid = child->tid;
-    }
-    if (flags & CLONE_CHILD_CLEARTID) {
-        child->clear_child_tid = (uint64_t)child_tid;
-    }
-
     fid_t f = fibril_create(emu_thread_fibril, child);
     if (f == NULL) {
         ret = -ENOMEM;
@@ -52,6 +42,16 @@ DEFINE_LINUX_SYSCALL5(clone, unsigned long, flags, void*, stack, int*, parent_ti
     list_append(&child->process_threads_link, &proc->threads);
     proc->nthreads++;
     fibril_mutex_unlock(&proc->lock);
+
+    if (flags & CLONE_PARENT_SETTID) {
+        *parent_tid = child->tid;
+    }
+    if (flags & CLONE_CHILD_SETTID) {
+        *child_tid = child->tid;
+    }
+    if (flags & CLONE_CHILD_CLEARTID) {
+        child->clear_child_tid = (uint64_t)child_tid;
+    }
 
     fibril_add_ready(f);
     ret = child->tid;
