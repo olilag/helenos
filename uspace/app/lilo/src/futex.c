@@ -13,7 +13,7 @@ int futex_wake_addr(uintptr_t addr, int n) {
             break;
         }
 
-        futex_waiter_t* w = list_get_instance(cur, futex_waiter_t, link);
+        futex_waiter_t* w = list_get_instance(cur, futex_waiter_t, waiters_link);
         if (w->addr != addr) {
             continue;
         }
@@ -47,7 +47,7 @@ long futex_wait(emu_sigstate_t* st, uint32_t* uaddr, uint32_t val, const struct 
     }
 
     futex_waiter_t w = { .addr = (uintptr_t) uaddr };
-    link_initialize(&w.link);
+    link_initialize(&w.waiters_link);
     fibril_condvar_initialize(&w.cv);
     long ret = 0;
 
@@ -58,7 +58,7 @@ long futex_wait(emu_sigstate_t* st, uint32_t* uaddr, uint32_t val, const struct 
         fibril_mutex_unlock(&futex_lock);
         return -EAGAIN;
     }
-    list_append(&w.link, &waiters);
+    list_append(&w.waiters_link, &waiters);
 
     while (!w.woken) {
         if (emu_rc() != EMU_CONTINUE || signal_interrupts(st)) {
@@ -79,7 +79,7 @@ long futex_wait(emu_sigstate_t* st, uint32_t* uaddr, uint32_t val, const struct 
         }
     }
     if (!w.woken) {
-        list_remove(&w.link);    /* left by timeout or signal */
+        list_remove(&w.waiters_link);    /* left by timeout or signal */
     }
     fibril_mutex_unlock(&futex_lock);
     return w.woken ? 0 : ret;              /* a real wake wins over a simultaneous signal */
@@ -87,7 +87,7 @@ long futex_wait(emu_sigstate_t* st, uint32_t* uaddr, uint32_t val, const struct 
 
 void futex_kick_all(void) {
     fibril_mutex_lock(&futex_lock);
-    list_foreach(waiters, link, futex_waiter_t, w) {
+    list_foreach(waiters, waiters_link, futex_waiter_t, w) {
         fibril_condvar_signal(&w->cv);
     }
     fibril_mutex_unlock(&futex_lock);

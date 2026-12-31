@@ -9,7 +9,7 @@
 #include "signal.h"
 
 typedef struct {
-    link_t link;
+    link_t waiters_link;
     uintptr_t addr;            /* the key */
     fibril_condvar_t cv;
     bool woken;                /* set by the waker, under futex_lock */
