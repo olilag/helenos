@@ -52,6 +52,7 @@
 #include <str.h>
 #include <str_error.h>
 #include <task.h>
+#include <timeint.h>
 
 #include "emu_process.h"
 #include "emu_thread.h"
@@ -272,7 +273,7 @@ static int run_prog(int argc, char **argv) {
 
     fibril_mutex_lock(&proc->lock);
     while (proc->nthreads > 0) {
-        errno_t e = fibril_condvar_wait_timeout(&proc->all_done, &proc->lock, 500000);
+        errno_t e = fibril_condvar_wait_timeout(&proc->all_done, &proc->lock, MSEC2USEC(500));
         if (e == ETIMEOUT && emu_rc() != EMU_CONTINUE) {
             break;
         }
